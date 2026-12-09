@@ -6,6 +6,7 @@
  */
 
 #include "snapshot_manager.hpp"
+#include <algorithm>
 
 #include <atomic>
 #include <cmath>
@@ -103,6 +104,14 @@ Result<std::shared_ptr<const MetricSnapshot>> SnapshotManager::prepare(TrafficSn
     }
 }
 
+std::vector<std::string> MetricSnapshot::profileIds() const {
+    std::vector<std::string> ids;
+    ids.reserve(metrics_.size());
+    for (const auto& entry : metrics_) ids.push_back(entry.first);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
 std::shared_ptr<const MetricSnapshot> SnapshotManager::current() const {
     return std::atomic_load_explicit(&active_, std::memory_order_acquire);
 }
@@ -129,29 +138,47 @@ Result<void> SnapshotManager::checkSuccessor(const MetricSnapshot& next_bundle,
     return Result<void>::success();
 }
 
-Result<void> SnapshotManager::publish(TrafficSnapshot traffic) {
-    auto prepared = prepare(std::move(traffic));
-    if (!prepared.ok()) return Result<void>::failure(prepared.error().code, prepared.error().message);
+Result<std::shared_ptr<const MetricSnapshot>> SnapshotManager::prepareBundle(TrafficSnapshot traffic) const {
+    return prepare(std::move(traffic));
+}
 
-    // Preparation can be expensive; it does not hold the publication mutex.
+Result<void> SnapshotManager::checkAgainstActive(const MetricSnapshot& next) const {
+    bool unchanged = false;
+    return checkSuccessor(next, *current(), unchanged);
+}
+
+Result<void> SnapshotManager::publishPrepared(std::shared_ptr<const MetricSnapshot> next) {
     // Compare versions under the mutex so an older concurrent update cannot win.
     std::lock_guard<std::mutex> lock(publication_mutex_);
     bool unchanged = false;
-    auto valid = checkSuccessor(*prepared.value(), *current(), unchanged);
+    auto valid = checkSuccessor(*next, *current(), unchanged);
     if (!valid.ok() || unchanged) return valid;
-    std::atomic_store_explicit(&active_, std::move(prepared.value()), std::memory_order_release);
+    std::atomic_store_explicit(&active_, std::move(next), std::memory_order_release);
     return Result<void>::success();
+}
+
+Result<void> SnapshotManager::stagePrepared(std::shared_ptr<const MetricSnapshot> next) {
+    std::lock_guard<std::mutex> lock(publication_mutex_);
+    bool unchanged = false;
+    auto valid = checkSuccessor(*next, *current(), unchanged);
+    if (!valid.ok()) return valid;
+    staged_ = std::move(next);
+    return Result<void>::success();
+}
+
+Result<void> SnapshotManager::publish(TrafficSnapshot traffic) {
+    // Preparation can be expensive; it does not hold the publication mutex.
+    auto prepared = prepare(std::move(traffic));
+    if (!prepared.ok()) return Result<void>::failure(prepared.error().code, prepared.error().message);
+    return publishPrepared(std::move(prepared.value()));
 }
 
 Result<std::shared_ptr<const MetricSnapshot>> SnapshotManager::stage(TrafficSnapshot traffic) {
     using R = Result<std::shared_ptr<const MetricSnapshot>>;
     auto prepared = prepare(std::move(traffic));
     if (!prepared.ok()) return R::failure(prepared.error().code, prepared.error().message);
-    std::lock_guard<std::mutex> lock(publication_mutex_);
-    bool unchanged = false;
-    auto valid = checkSuccessor(*prepared.value(), *current(), unchanged);
-    if (!valid.ok()) return R::failure(valid.error().code, valid.error().message);
-    staged_ = prepared.value();
+    auto staged = stagePrepared(prepared.value());
+    if (!staged.ok()) return R::failure(staged.error().code, staged.error().message);
     return R::success(std::move(prepared.value()));
 }
 

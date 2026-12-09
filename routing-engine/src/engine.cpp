@@ -13,6 +13,7 @@
 #include "search/cch_order.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <filesystem>
 #include <iomanip>
@@ -21,7 +22,9 @@
 #include <locale>
 #include <mutex>
 #include <new>
+#include <optional>
 #include <sstream>
+#include <thread>
 
 namespace ecoroute {
 namespace {
@@ -43,6 +46,12 @@ Result<void> validateRequest(const RouteRequest& r) {
 TrafficPolicy trafficPolicy(const EngineOptions& o) {
     return {o.allow_missing_traffic ? MissingTrafficPolicy::FreeFlow : MissingTrafficPolicy::Reject,
             o.max_traffic_multiplier};
+}
+Result<TrafficSnapshot> loadTrafficDirectory(const std::string& directory, const RoutingGraph& graph,
+                                             const std::string& graph_version, const EngineOptions& options) {
+    const std::filesystem::path path(directory);
+    return loadTrafficSnapshot({path / "metadata.txt", path / "factors.csv"}, graph, graph_version,
+                               trafficPolicy(options));
 }
 bool sameCoordinate(const Coordinate& a, const Coordinate& b) {
     return a.latitude == b.latitude && a.longitude == b.longitude;
@@ -75,6 +84,7 @@ struct Engine::Impl {
         std::shared_ptr<CchAdapter> cch;
         double scale;
         double error_bound;
+        bool pinned = false;  // warmed at load; not subject to the LRU cap
     };
     struct CachedRoute {
         std::shared_ptr<const MetricSnapshot> snapshot;
@@ -84,23 +94,24 @@ struct Engine::Impl {
     mutable std::mutex cache_mutex;
     mutable std::list<PreparedObjective> objectives;
     mutable std::list<CachedRoute> routes;
+    // Guarded by cache_mutex.
+    mutable std::uint64_t objective_hits = 0;
+    mutable std::uint64_t objective_misses = 0;
+    std::size_t warmed_objectives = 0;
 
     Impl(EngineOptions opts, std::shared_ptr<const LoadedGraphSnapshot> loaded,
          NodeSnapper index, std::unique_ptr<SnapshotManager> manager, CchAdapter hierarchy)
         : options(std::move(opts)), graph(std::move(loaded)), snapper(std::move(index)),
           snapshots(std::move(manager)), topology(std::move(hierarchy)) {}
 
-    Result<PreparedObjective> objective(const std::shared_ptr<const MetricSnapshot>& snapshot,
+    static bool matches(const PreparedObjective& o, const std::shared_ptr<const MetricSnapshot>& snapshot,
+                        const std::string& profile, double preference) {
+        return o.snapshot == snapshot && o.profile == profile && o.preference == preference;
+    }
+
+    // Builds one customized objective. Thread-safe: reads the shared topology only.
+    Result<PreparedObjective> customize(const std::shared_ptr<const MetricSnapshot>& snapshot,
                                         const std::string& profile, double preference) const {
-        {
-            std::lock_guard<std::mutex> lock(cache_mutex);
-            for (auto it = objectives.begin(); it != objectives.end(); ++it) {
-                if (it->snapshot == snapshot && it->profile == profile && it->preference == preference) {
-                    objectives.splice(objectives.begin(), objectives, it);
-                    return Result<PreparedObjective>::success(objectives.front());
-                }
-            }
-        }
         const auto* metrics = snapshot->profileMetrics(profile);
         if (!metrics) return Result<PreparedObjective>::failure(ErrorCode::UnsupportedProfile,
                                                                "Unknown vehicle profile.");
@@ -113,18 +124,117 @@ struct Engine::Impl {
         const double bound = weights.value().maximum_path_objective_error;
         auto customized = topology.withWeights(std::move(weights.value().arc_weights));
         if (!customized.ok()) return failure<PreparedObjective>(customized.error());
-        PreparedObjective result{snapshot, profile, preference,
-            std::make_shared<CchAdapter>(std::move(customized.value())), scale, bound};
-        if (options.max_cached_objectives) {
-            std::lock_guard<std::mutex> lock(cache_mutex);
-            // A concurrent request may have prepared the same exact objective.
-            for (const auto& cached : objectives)
-                if (cached.snapshot == snapshot && cached.profile == profile && cached.preference == preference)
-                    return Result<PreparedObjective>::success(cached);
-            objectives.push_front(result);
-            while (objectives.size() > options.max_cached_objectives) objectives.pop_back();
+        return Result<PreparedObjective>::success({snapshot, profile, preference,
+            std::make_shared<CchAdapter>(std::move(customized.value())), scale, bound});
+    }
+
+    // Caller holds cache_mutex. Drops least-recently-used unpinned entries.
+    void evictUnpinned() const {
+        auto unpinned = static_cast<std::size_t>(std::count_if(objectives.begin(), objectives.end(),
+            [](const PreparedObjective& o) { return !o.pinned; }));
+        auto it = objectives.end();
+        while (unpinned > options.max_cached_objectives && it != objectives.begin()) {
+            --it;
+            if (!it->pinned) { it = objectives.erase(it); --unpinned; }
         }
-        return Result<PreparedObjective>::success(std::move(result));
+    }
+
+    Result<PreparedObjective> objective(const std::shared_ptr<const MetricSnapshot>& snapshot,
+                                        const std::string& profile, double preference) const {
+        {
+            std::lock_guard<std::mutex> lock(cache_mutex);
+            for (auto it = objectives.begin(); it != objectives.end(); ++it) {
+                if (matches(*it, snapshot, profile, preference)) {
+                    objectives.splice(objectives.begin(), objectives, it);
+                    ++objective_hits;
+                    return Result<PreparedObjective>::success(objectives.front());
+                }
+            }
+            ++objective_misses;
+        }
+        auto result = customize(snapshot, profile, preference);
+        if (!result.ok()) return result;
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        // A concurrent request may have prepared the same exact objective.
+        for (const auto& cached : objectives)
+            if (matches(cached, snapshot, profile, preference))
+                return Result<PreparedObjective>::success(cached);
+        objectives.push_front(result.value());
+        evictUnpinned();
+        return result;
+    }
+
+    // Customizes warm_up_preferences for every profile of a not-yet-visible
+    // bundle, in parallel, and pins them. Any failure fails the load.
+    Result<void> warm(const std::shared_ptr<const MetricSnapshot>& snapshot) {
+        std::vector<std::pair<std::string, double>> tasks;
+        for (const auto& profile : snapshot->profileIds())
+            for (double preference : options.warm_up_preferences)
+                if (std::none_of(tasks.begin(), tasks.end(), [&](const auto& t) {
+                        return t.first == profile && t.second == preference; }))
+                    tasks.emplace_back(profile, preference);
+        std::vector<std::optional<Result<PreparedObjective>>> results(tasks.size());
+        std::atomic<std::size_t> next{0};
+        auto worker = [&] {
+            for (std::size_t i = next++; i < tasks.size(); i = next++) {
+                try {
+                    results[i] = customize(snapshot, tasks[i].first, tasks[i].second);
+                } catch (const std::bad_alloc&) {
+                    results[i] = Result<PreparedObjective>::failure(ErrorCode::ResourceExhausted,
+                                                                    "Warm-up exhausted memory.");
+                } catch (const std::exception& e) {
+                    results[i] = Result<PreparedObjective>::failure(ErrorCode::InternalError, e.what());
+                }
+            }
+        };
+        const std::size_t thread_count = std::min<std::size_t>(
+            tasks.size(), std::max(1u, std::thread::hardware_concurrency()));
+        std::vector<std::thread> threads;
+        for (std::size_t t = 1; t < thread_count; ++t) threads.emplace_back(worker);
+        worker();
+        for (auto& thread : threads) thread.join();
+        for (auto& result : results)
+            if (!result->ok()) return Result<void>::failure(result->error().code,
+                "Objective warm-up failed: " + result->error().message);
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        for (auto& result : results) {
+            auto prepared = std::move(result->value());
+            prepared.pinned = true;
+            objectives.push_front(std::move(prepared));
+        }
+        warmed_objectives = tasks.size();
+        return Result<void>::success();
+    }
+
+    // Drops cache entries that belong to neither the active nor the staged bundle.
+    void retainCurrentSnapshots() {
+        const auto active = snapshots->current();
+        const auto staged = snapshots->staged();
+        std::lock_guard<std::mutex> lock(cache_mutex);
+        objectives.remove_if([&](const PreparedObjective& o) { return o.snapshot != active && o.snapshot != staged; });
+        routes.remove_if([&](const CachedRoute& r) { return r.snapshot != active && r.snapshot != staged; });
+    }
+
+    // Load, prepare, pre-check and warm a bundle that is not yet visible to queries.
+    Result<std::shared_ptr<const MetricSnapshot>> prepareWarmBundle(const std::string& directory) {
+        using R = Result<std::shared_ptr<const MetricSnapshot>>;
+        auto traffic = loadTrafficDirectory(directory, graph->routing_graph, graph->graph_version, options);
+        if (!traffic.ok()) return R::failure(traffic.error().code, traffic.error().message);
+        auto bundle = snapshots->prepareBundle(std::move(traffic.value()));
+        if (!bundle.ok()) return bundle;
+        auto valid = snapshots->checkAgainstActive(*bundle.value());
+        if (!valid.ok()) return R::failure(valid.error().code, valid.error().message);
+        // An identical republish of the active version changes nothing; skip warm-up.
+        const bool same_version = bundle.value()->traffic().metadata().traffic_version ==
+                                  snapshots->current()->traffic().metadata().traffic_version;
+        if (!same_version) {
+            auto warmed = warm(bundle.value());
+            if (!warmed.ok()) {
+                retainCurrentSnapshots();
+                return R::failure(warmed.error().code, warmed.error().message);
+            }
+        }
+        return bundle;
     }
 
     Result<RouteResponse> route(const RouteRequest& request, const SnapResult& from,
@@ -279,8 +389,11 @@ Result<Engine> Engine::create(const EngineOptions& options) {
         auto cch = CchAdapter::create(graph->routing_graph, std::move(order.value()),
                                     std::vector<unsigned>(graph->routing_graph.arcCount(), 0));
         if (!cch.ok()) return failure<Engine>(cch.error());
-        return Result<Engine>::success(Engine(std::make_unique<Impl>(options, std::move(graph),
-            std::move(snapper.value()), std::move(manager.value()), std::move(cch.value()))));
+        auto impl = std::make_unique<Impl>(options, std::move(graph), std::move(snapper.value()),
+                                           std::move(manager.value()), std::move(cch.value()));
+        auto warmed = impl->warm(impl->snapshots->current());
+        if (!warmed.ok()) return failure<Engine>(warmed.error());
+        return Result<Engine>::success(Engine(std::move(impl)));
     } catch (const std::bad_alloc&) {
         return Result<Engine>::failure(ErrorCode::ResourceExhausted, "Engine initialization exhausted memory.");
     } catch (const std::exception& e) {
@@ -325,27 +438,13 @@ Result<RouteResponse> Engine::routeNodes(std::uint64_t source, std::uint64_t tar
     }
 }
 
-namespace {
-Result<TrafficSnapshot> loadTrafficDirectory(const std::string& directory, const RoutingGraph& graph,
-                                             const std::string& graph_version, const EngineOptions& options) {
-    const std::filesystem::path path(directory);
-    return loadTrafficSnapshot({path / "metadata.txt", path / "factors.csv"}, graph, graph_version,
-                               trafficPolicy(options));
-}
-} // namespace
-
 Result<void> Engine::updateTraffic(const std::string& snapshot_directory) {
     if (!impl_) return Result<void>::failure(ErrorCode::Unavailable, "Engine is not initialized.");
     try {
-        auto traffic = loadTrafficDirectory(snapshot_directory, impl_->graph->routing_graph,
-                                            impl_->graph->graph_version, impl_->options);
-        if (!traffic.ok()) return failure<void>(traffic.error());
-        auto published = impl_->snapshots->publish(std::move(traffic.value()));
-        if (published.ok()) {
-            std::lock_guard<std::mutex> lock(impl_->cache_mutex);
-            impl_->objectives.clear();
-            impl_->routes.clear();
-        }
+        auto bundle = impl_->prepareWarmBundle(snapshot_directory);
+        if (!bundle.ok()) return failure<void>(bundle.error());
+        auto published = impl_->snapshots->publishPrepared(bundle.value());
+        impl_->retainCurrentSnapshots();
         return published;
     } catch (const std::bad_alloc&) {
         return Result<void>::failure(ErrorCode::ResourceExhausted, "Traffic update exhausted memory.");
@@ -357,12 +456,11 @@ Result<void> Engine::updateTraffic(const std::string& snapshot_directory) {
 Result<void> Engine::prepareTraffic(const std::string& snapshot_directory) {
     if (!impl_) return Result<void>::failure(ErrorCode::Unavailable, "Engine is not initialized.");
     try {
-        auto traffic = loadTrafficDirectory(snapshot_directory, impl_->graph->routing_graph,
-                                            impl_->graph->graph_version, impl_->options);
-        if (!traffic.ok()) return failure<void>(traffic.error());
-        auto staged = impl_->snapshots->stage(std::move(traffic.value()));
-        if (!staged.ok()) return failure<void>(staged.error());
-        return Result<void>::success();
+        auto bundle = impl_->prepareWarmBundle(snapshot_directory);
+        if (!bundle.ok()) return failure<void>(bundle.error());
+        auto staged = impl_->snapshots->stagePrepared(bundle.value());
+        impl_->retainCurrentSnapshots();
+        return staged;
     } catch (const std::bad_alloc&) {
         return Result<void>::failure(ErrorCode::ResourceExhausted, "Traffic prepare exhausted memory.");
     } catch (const std::exception& e) {
@@ -375,16 +473,21 @@ Result<void> Engine::activateTraffic(const std::string& traffic_version) {
     try {
         auto activated = impl_->snapshots->activate(traffic_version);
         if (!activated.ok()) return failure<void>(activated.error());
-        std::lock_guard<std::mutex> lock(impl_->cache_mutex);
-        // Entries are keyed by snapshot identity; drop those of other snapshots.
-        impl_->objectives.remove_if([&](const auto& o) { return o.snapshot != activated.value(); });
-        impl_->routes.remove_if([&](const auto& r) { return r.snapshot != activated.value(); });
+        // Objectives warmed during prepare are keyed by the activated bundle and stay.
+        impl_->retainCurrentSnapshots();
         return Result<void>::success();
     } catch (const std::bad_alloc&) {
         return Result<void>::failure(ErrorCode::ResourceExhausted, "Traffic activation exhausted memory.");
     } catch (const std::exception& e) {
         return Result<void>::failure(ErrorCode::InternalError, e.what());
     }
+}
+
+CacheStatistics Engine::cacheStatistics() const {
+    if (!impl_) return {};
+    std::lock_guard<std::mutex> lock(impl_->cache_mutex);
+    return {impl_->objective_hits, impl_->objective_misses, impl_->warmed_objectives,
+            impl_->objectives.size()};
 }
 
 EngineStatus Engine::status() const {

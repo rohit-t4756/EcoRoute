@@ -67,9 +67,12 @@ Result<void> validateEngineOptions(const EngineOptions& o) {
         !positive(o.reference_co2e_grams) || !positive(o.max_snap_distance_meters) ||
         !std::isfinite(o.max_traffic_multiplier) || o.max_traffic_multiplier < 1.0 ||
         o.integer_scale == 0 || o.max_cached_objectives > 64 || o.max_cached_routes > 4096 ||
-        !token(o.cost_model_version) || !token(o.objective_version)) {
+        !token(o.cost_model_version) || !token(o.objective_version) ||
+        o.warm_up_preferences.size() > 16 ||
+        !std::all_of(o.warm_up_preferences.begin(), o.warm_up_preferences.end(),
+                     [](double p) { return std::isfinite(p) && p >= 0.0 && p <= 1.0; })) {
         return Result<void>::failure(ErrorCode::InvalidArgument,
-            "Invalid engine paths, numeric limits, cache limits or version identifiers.");
+            "Invalid engine paths, numeric limits, cache limits, warm-up preferences or version identifiers.");
     }
     return Result<void>::success();
 }
@@ -118,6 +121,11 @@ Result<EngineOptions> loadEngineOptions(const std::string& filename) {
             else if (key == "max_cached_routes") o.max_cached_routes = count(value);
             else if (key == "cost_model_version") o.cost_model_version = value;
             else if (key == "objective_version") o.objective_version = value;
+            else if (key == "warm_up_preferences") {
+                o.warm_up_preferences.clear();
+                if (!value.empty())
+                    for (const auto& item : fields(value)) o.warm_up_preferences.push_back(number(item));
+            }
             else throw std::invalid_argument("Unknown configuration key: " + key);
         }
         if (input.bad()) return R::failure(ErrorCode::FileError, "Cannot read engine configuration.");

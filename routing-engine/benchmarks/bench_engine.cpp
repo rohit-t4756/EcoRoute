@@ -15,6 +15,8 @@
  * engine on this machine, not any city.
  *
  * Usage: ecoroute_bench_engine [target_arcs=75000] [rounds=5] [preference=0.5]
+ *                              [warm_up=default|none]
+ * warm_up=none disables objective warm-up, reproducing pre-warm-up behaviour.
  */
 #include "ecoroute/engine.hpp"
 #include "synthetic_grid.hpp"
@@ -31,6 +33,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifndef _WIN32
+#include <sys/resource.h>
+#endif
 
 #ifndef ECOROUTE_SOURCE_DIR
 #error "ECOROUTE_SOURCE_DIR must be defined by the build."
@@ -107,6 +112,20 @@ std::vector<std::string> profileIds(const fs::path& csv) {
     return ids;
 }
 
+std::uint64_t peakResidentBytes() {
+#if defined(_WIN32)
+    return 0;
+#else
+    rusage info{};
+    if (getrusage(RUSAGE_SELF, &info) != 0) return 0;
+#ifdef __APPLE__
+    return static_cast<std::uint64_t>(info.ru_maxrss);
+#else
+    return static_cast<std::uint64_t>(info.ru_maxrss) * 1024;
+#endif
+#endif
+}
+
 struct Summary {
     double median = 0, max = 0;
 };
@@ -122,11 +141,13 @@ Summary summarize(std::vector<double> values) {
 int main(int argc, char** argv) {
     fs::path work;
     try {
-        if (argc > 4) throw std::runtime_error(
-            "Usage: ecoroute_bench_engine [target_arcs=75000] [rounds=5] [preference=0.5]");
+        if (argc > 5) throw std::runtime_error(
+            "Usage: ecoroute_bench_engine [target_arcs=75000] [rounds=5] [preference=0.5] [warm_up=default|none]");
         const auto target_arcs = argc > 1 ? parseUnsigned(argv[1], 100, 5000000) : 75000;
         const auto rounds = static_cast<unsigned>(argc > 2 ? parseUnsigned(argv[2], 1, 1000) : 5);
         const double preference = argc > 3 ? parsePreference(argv[3]) : 0.5;
+        const std::string warm_up = argc > 4 ? argv[4] : "default";
+        if (warm_up != "default" && warm_up != "none") throw std::runtime_error("warm_up must be default or none.");
 
         const unsigned side = bench::syntheticSideForArcs(target_arcs);
         const auto grid = bench::syntheticGridParts(side);
@@ -141,6 +162,7 @@ int main(int argc, char** argv) {
         options.traffic_file = (work / "traffic-0").string();
         options.vehicle_profiles_file = ECOROUTE_SOURCE_DIR "/config/vehicle_profiles.example.csv";
         const auto profiles = profileIds(options.vehicle_profiles_file);
+        if (warm_up == "none") options.warm_up_preferences.clear();
 
         const auto create_start = Clock::now();
         auto engine = take(Engine::create(options));
@@ -201,6 +223,7 @@ int main(int argc, char** argv) {
             << ",\n  \"rounds\": " << rounds
             << ",\n  \"profiles\": " << profiles.size()
             << ",\n  \"preference\": " << preference
+            << ",\n  \"warm_up\": \"" << warm_up << "\""
             << ",\n  \"compiler\": \"" << __VERSION__ << "\""
             << ",\n  \"engine_create_ms\": " << create_ms
             << ",\n  \"update_ms_median\": " << update.median
@@ -214,6 +237,7 @@ int main(int argc, char** argv) {
             << ",\n  \"first_query_per_profile_ms_max\": " << first.max
             << ",\n  \"warm_query_ms_median\": " << warm.median
             << ",\n  \"warm_query_ms_max\": " << warm.max
+            << ",\n  \"peak_resident_bytes\": " << peakResidentBytes()
             << "\n}\n";
         fs::remove_all(work);
         return 0;

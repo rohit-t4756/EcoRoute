@@ -24,6 +24,7 @@ public:
     const TrafficSnapshot& traffic() const;
     const std::string& costModelVersion() const;
     const std::vector<RouteMetrics>* profileMetrics(const std::string& id) const;
+    std::vector<std::string> profileIds() const;  // sorted
 
 private:
     friend class SnapshotManager;
@@ -59,6 +60,14 @@ public:
     Result<std::shared_ptr<const MetricSnapshot>> stage(TrafficSnapshot traffic);
     Result<std::shared_ptr<const MetricSnapshot>> activate(const std::string& traffic_version);
     std::shared_ptr<const MetricSnapshot> staged() const;
+
+    // The same operations split so callers can work on a prepared bundle
+    // (e.g. warm caches) before it becomes visible. checkAgainstActive is a
+    // cheap early check; publishPrepared/stagePrepared re-check under the lock.
+    Result<std::shared_ptr<const MetricSnapshot>> prepareBundle(TrafficSnapshot traffic) const;
+    Result<void> checkAgainstActive(const MetricSnapshot& next) const;
+    Result<void> publishPrepared(std::shared_ptr<const MetricSnapshot> next);
+    Result<void> stagePrepared(std::shared_ptr<const MetricSnapshot> next);
 
 private:
     SnapshotManager(std::shared_ptr<const LoadedGraphSnapshot> graph,

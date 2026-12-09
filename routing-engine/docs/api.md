@@ -41,6 +41,17 @@ JSON. Status JSON fields: schema_version, ready, graph_version,
 traffic_version, staged_traffic_version (added; empty string when nothing is
 staged), message.
 
+### Objective warm-up
+
+Every snapshot load (create, `update`, `prepare`) customizes the CCH objectives
+for `warm_up_preferences` (default `0,0.5,1`) for every vehicle profile before
+the snapshot becomes visible (SRS NFR-PERF-2). Queries at those preferences
+then pay no customization: the first query after an update drops from
+~310 ms to ~1 ms on the synthetic 75k-arc benchmark (docs/benchmarks.md).
+Warmed objectives are pinned outside the `max_cached_objectives` LRU cap. If
+warm-up fails, the load fails and the previous snapshot stays active. An
+empty `warm_up_preferences=` disables it.
+
 ### Two-phase traffic swap (additive)
 
 `update` is unchanged. `prepare` and `activate` were added so a coordinator
