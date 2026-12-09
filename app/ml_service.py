@@ -3,7 +3,9 @@ import os
 import time
 import csv
 import json
+import logging
 import math
+import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -26,6 +28,46 @@ HSET_BATCH_SIZE = 2000
 ACTIVE_GRAPH_PATH = Path("/data/active_graph.json")
 
 _DEFAULT = object()  # "construct from environment" marker for MLTrafficBridge
+
+WEATHER_URL = "https://api.open-meteo.com/v1/forecast"
+WEATHER_ATTEMPTS = 3
+WEATHER_BACKOFF_SECONDS = 0.5  # doubles after each failed attempt
+WEATHER_TIMEOUT_SECONDS = 3
+WEATHER_CACHE_SECONDS = 300
+
+logger = logging.getLogger("ecoroute.ml")
+
+
+class JsonFormatter(logging.Formatter):
+    """One JSON object per line: ts, level, logger, event, message and fields."""
+
+    def format(self, record):
+        entry = {
+            "ts": datetime.fromtimestamp(record.created, timezone.utc).isoformat(timespec="milliseconds"),
+            "level": record.levelname,
+            "logger": record.name,
+            "event": getattr(record, "event", None) or record.getMessage(),
+        }
+        message = record.getMessage()
+        if message != entry["event"]:
+            entry["message"] = message
+        entry.update(getattr(record, "fields", None) or {})
+        if record.exc_info:
+            entry["exception"] = self.formatException(record.exc_info)
+        return json.dumps(entry, default=str)
+
+
+def log_event(log, level, event, **fields):
+    """Log a structured event; fields become top-level JSON keys."""
+    log.log(level, event, extra={"event": event, "fields": fields})
+
+
+def configure_logging(level=None):
+    handler = logging.StreamHandler(sys.stdout)
+    handler.setFormatter(JsonFormatter())
+    root = logging.getLogger()
+    root.handlers[:] = [handler]
+    root.setLevel(level or os.getenv("ML_LOG_LEVEL", "INFO"))
 
 
 @dataclass(frozen=True)
@@ -149,27 +191,46 @@ class MLTrafficBridge:
     def get_current_weather(self, lat: float = contract.PUNE_LATITUDE,
                             lon: float = contract.PUNE_LONGITUDE) -> tuple[float, float]:
         """
-        Fetches real-time precipitation (mm) and temperature (C) for Pune from Open-Meteo API.
-        Includes a lightweight 5-minute memory cache to prevent spamming the API.
+        Current precipitation (mm) and temperature (C) for Pune from Open-Meteo.
+        Successful results are cached for 5 minutes. Connection errors, timeouts
+        and non-200 responses are retried WEATHER_ATTEMPTS times with exponential
+        backoff; after that the contract defaults are used and nothing is cached,
+        so the next cycle tries again.
         """
         current_ts = time.time()
-        if self._weather_cache is not None and (current_ts - self._weather_cache_time < 300):
+        if self._weather_cache is not None and (current_ts - self._weather_cache_time < WEATHER_CACHE_SECONDS):
             return self._weather_cache
 
-        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&current=temperature_2m,precipitation"
-        try:
-            res = self.http_get(url, timeout=3)
-            if res.status_code == 200:
-                current_data = res.json().get("current", {})
-                rain = float(current_data.get("precipitation", contract.DEFAULT_RAIN_MM))
-                temp = float(current_data.get("temperature_2m", contract.DEFAULT_TEMPERATURE_C))
-                self._weather_cache = (rain, temp)
-                self._weather_cache_time = current_ts
-                return rain, temp
-        except Exception as e:
-            print(f"Weather API notice: {e}. Using fallback defaults.")
+        url = (f"{WEATHER_URL}?latitude={lat}&longitude={lon}"
+               "&current=temperature_2m,precipitation")
+        delay = WEATHER_BACKOFF_SECONDS
+        last_error = None
+        for attempt in range(1, WEATHER_ATTEMPTS + 1):
+            try:
+                res = self.http_get(url, timeout=WEATHER_TIMEOUT_SECONDS)
+                if res.status_code == 200:
+                    current_data = res.json().get("current", {})
+                    rain = float(current_data.get("precipitation", contract.DEFAULT_RAIN_MM))
+                    temp = float(current_data.get("temperature_2m", contract.DEFAULT_TEMPERATURE_C))
+                    self._weather_cache = (rain, temp)
+                    self._weather_cache_time = current_ts
+                    return rain, temp
+                last_error = f"HTTP {res.status_code}"
+            except (requests.RequestException, OSError, ValueError) as error:
+                last_error = f"{type(error).__name__}: {error}"
+            log_event(logger, logging.INFO, "weather_fetch_attempt_failed", attempt=attempt, error=last_error)
+            if attempt < WEATHER_ATTEMPTS:
+                self.sleep(delay)
+                delay *= 2
 
+        log_event(logger, logging.WARNING, "weather_fetch_failed", attempts=WEATHER_ATTEMPTS,
+                  error=last_error, rain_mm=contract.DEFAULT_RAIN_MM,
+                  temperature_2m=contract.DEFAULT_TEMPERATURE_C)
+        self.on_weather_failure()
         return contract.DEFAULT_RAIN_MM, contract.DEFAULT_TEMPERATURE_C
+
+    def on_weather_failure(self):
+        """Hook for metrics; no-op by default."""
 
     def update_edge_weights(self, edgeIDs: list[int], edge_attributes=None, now=None) -> PublishResult:
         now = now or datetime.now(timezone.utc)
@@ -212,29 +273,26 @@ class MLTrafficBridge:
         """One prediction/publication cycle; None when there are no edges."""
         all_edges = self.fetch_all_edge_ids()
         if not all_edges:
-            print("No edges found in the database. Retrying next cycle.")
+            log_event(logger, logging.WARNING, "no_edges", detail="no edges in database or demo graph")
             return None
-        print(f"Processing {len(all_edges)} road segments...")
+        log_event(logger, logging.INFO, "cycle_start", edges=len(all_edges))
         return self.update_edge_weights(all_edges)
 
 
 if __name__ == "__main__":
+    configure_logging()
     bridge = MLTrafficBridge()
     if not bridge.connection_verification():
-        print("Redis ping failed. Worker cannot start.")
+        log_event(logger, logging.ERROR, "redis_ping_failed")
     else:
-        print("Redis ping successful. Starting the ML Traffic worker daemon...")
+        log_event(logger, logging.INFO, "worker_started")
         # The continuous background worker loop
         while True:
             try:
-                print(f"\n--- [{datetime.now().strftime('%H:%M:%S')}] Traffic Update Cycle ---")
                 result = bridge.run_cycle()
                 if result is not None:
-                    print(f"Published ML traffic batch {result.version} for {result.edges} directed edges.")
-                    # TODO: Trigger gRPC LoadTrafficSnapshot to C++ engine here
-
-            except Exception as e:
-                print(f"Worker Error: {e}")
-
-            print("Cycle complete. Waiting for next prediction interval...")
+                    log_event(logger, logging.INFO, "snapshot_published",
+                              traffic_version=result.version, edges=result.edges)
+            except Exception:
+                logger.exception("cycle_failed", extra={"event": "cycle_failed"})
             time.sleep(int(os.getenv("ML_INTERVAL_SECONDS", "300")))
