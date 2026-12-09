@@ -60,11 +60,12 @@ def fetch_pune_weather(days_back=60, now=None, rng=None):
             print(f"   Successfully fetched {len(weather_df)} hourly weather records for Pune.")
             return weather_df
         else:
-            print(f"   Failed to fetch live Open-Meteo weather (Status: {res.status_code}). Using historical profile.")
+            print(f"   Failed to fetch live Open-Meteo weather (Status: {res.status_code}). Using random fallback weather (not observed).")
     except Exception as e:
-        print(f"   Network notice: {e}. Using calibrated Pune weather distribution.")
+        print(f"   Network notice: {e}. Using random fallback weather (not observed).")
     
-    # Fallback to realistic Pune weather distribution (60 days * 24 hours)
+    # Offline fallback: RANDOM weather (uniform 20-35 C, a fixed rain mix), not
+    # observed and not calibrated. Seeded via rng. (days_back * 24 hours)
     date_rng = pd.date_range(end=pd.Timestamp(local_now).floor("h"), periods=days_back * 24, freq='h')
     weather_df = pd.DataFrame({
         "time": date_rng,
@@ -77,10 +78,13 @@ def fetch_pune_weather(days_back=60, now=None, rng=None):
 def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=60000, seed=SEED,
                                   weather_df=None):
     """
-    Generates a localized, highly realistic Pune traffic dataset based on:
-      - Real Open-Meteo Pune weather (rain, temp)
-      - Shivaji Nagar Pune road infrastructure (lanes, speed limits in km/h, one-way)
-      - Indian urban traffic physics (morning/evening rush hour, bottleneck lane friction, monsoon rain slowdown)
+    Generates a SYNTHETIC Pune traffic dataset (see app/ml/MODEL_CARD.md):
+      - weather: Open-Meteo archive for Pune (real), or random fallback weather
+      - roads: hand-chosen Shivaji Nagar archetypes (tier, speed, lanes, one-way)
+        with assumed frequencies
+      - labels: congestion_multiplier from a hand-written formula (rush-hour
+        base delay, lane and one-way factors, rain factor, +/-8% noise),
+        NOT observed traffic
     """
     print("\n2. Building Pune Urban Traffic Dataset...")
 
@@ -170,7 +174,7 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
         # Compute total Congestion Multiplier (c)
         c = base_delay * lane_factor * oneway_factor * rain_factor
         
-        # Add realistic micro-variance noise (+/- 8%)
+        # Multiplicative noise, uniform +/- 8%
         c *= rng.uniform(0.92, 1.08)
         
         # Bound between 1.0 (free flow) and 5.0 (complete gridlock)
