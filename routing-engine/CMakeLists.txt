@@ -8,7 +8,6 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CTest)
 
 option(ECOROUTE_BUILD_BENCHMARKS "Build deterministic synthetic benchmarks" ON)
-option(ECOROUTE_PENDING_TESTS "Build tests-first suites for not-yet-implemented APIs" OFF)
 set(ECOROUTE_SANITIZERS "" CACHE STRING "GCC/Clang sanitizers, e.g. undefined or address,undefined")
 
 # Build RoutingKit directly from the pinned Git submodule
@@ -144,9 +143,6 @@ if(BUILD_TESTING)
     ecoroute_test(traffic_swap TrafficSwapTests)
     ecoroute_test(warm_up WarmUpTests)
     ecoroute_test(adaptive_sampling AdaptiveSamplingTests)
-    # Tests for APIs that do not exist yet only compile with ECOROUTE_PENDING_TESTS.
-    if(ECOROUTE_PENDING_TESTS)
-    endif()
     if(ECOROUTE_BUILD_BENCHMARKS)
         # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
         add_test(NAME BenchEngineSmoke COMMAND ecoroute_bench_engine 2000 1)
