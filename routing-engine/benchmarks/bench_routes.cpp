@@ -10,6 +10,7 @@
 #include "search/cch_adapter.hpp"
 #include "search/cch_order.hpp"
 #include "search/dijkstra.hpp"
+#include "synthetic_grid.hpp"
 #include <routingkit/customizable_contraction_hierarchy.h>
 
 #include <algorithm>
@@ -59,39 +60,8 @@ unsigned argument(const char* text, unsigned low, unsigned high) {
     return value;
 }
 LoadedGraphSnapshot synthetic(unsigned side) {
-    std::vector<RoadNode> nodes;
-    std::vector<RoadSegment> edges;
-    nodes.reserve(static_cast<std::size_t>(side) * side);
-    auto id = [side](unsigned row, unsigned column) {
-        return static_cast<RoadNodeId>(row) * side + column + 1;
-    };
-    auto add = [&](RoadNodeId from, RoadNodeId to, double length) {
-        RoadSegment edge;
-        edge.id = edges.size() + 1;
-        edge.from = from;
-        edge.to = to;
-        edge.length_meters = length;
-        edge.speed_limit_kph = 30.0 + 10.0 * (edge.id % 4);
-        edges.push_back(std::move(edge));
-    };
-    for (unsigned row = 0; row < side; ++row) {
-        for (unsigned column = 0; column < side; ++column) {
-            nodes.push_back({id(row, column), {40.0 + row * 0.0005, -74.0 + column * 0.0005},
-                             std::nullopt});
-            // Alternating one-way streets and two-way cross streets. Adjacent
-            // rows provide return paths; occasional parallel arcs exercise mapping.
-            if (column + 1 < side) {
-                if (row % 2 == 0) add(id(row, column), id(row, column + 1), 45.0);
-                else add(id(row, column + 1), id(row, column), 45.0);
-            }
-            if (row + 1 < side) {
-                add(id(row, column), id(row + 1, column), 55.0);
-                add(id(row + 1, column), id(row, column), 55.0);
-                if ((row + column) % 17 == 0) add(id(row, column), id(row + 1, column), 62.0);
-            }
-        }
-    }
-    auto network = take(RoadNetwork::create(std::move(nodes), std::move(edges)));
+    auto grid = bench::syntheticGridParts(side);
+    auto network = take(RoadNetwork::create(std::move(grid.nodes), std::move(grid.edges)));
     auto graph = take(RoutingGraph::create(network));
     return {"synthetic-grid-v1", std::move(network), std::move(graph)};
 }
