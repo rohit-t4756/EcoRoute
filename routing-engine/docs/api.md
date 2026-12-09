@@ -154,6 +154,35 @@ context, vehicle/profile configuration version, model/objective versions and
 route/detour limits. Use a canonical payload hash, not concatenated ambiguous
 strings. TTL must not exceed traffic validity and producers must never reuse
 versions. Keep weather/timezone context in the prediction version. Store route
-responses only after confirming their returned versions. Redis is not connected
-or tested here; independent expiring edge_weight:<id> keys cannot establish
-snapshot consistency.
+responses only after confirming their returned versions. The C++ engine does
+not connect to Redis. Independent expiring edge_weight:<id> keys cannot
+establish snapshot consistency, and the ML worker no longer writes them.
+
+## Redis traffic snapshot contract (ML worker -> integration adapter)
+
+Producer: app/ml_service.py (`publish_snapshot`). Consumer:
+integration/redis_traffic_adapter.py, which turns a snapshot into a traffic
+directory for `update`/`prepare`. Keys are unchanged; the Pub/Sub event is
+additive.
+
+| Key / channel | Type | Content |
+|---|---|---|
+| `traffic:batch:<traffic_version>` | hash, TTL = snapshot TTL | edge_id -> travel-time multiplier (decimal string, [1, 5]) for every edge |
+| `traffic:latest` | string, same TTL | JSON `{"graph_version","traffic_version","valid_from_unix_seconds","valid_until_unix_seconds"}` |
+| `traffic.published` | Pub/Sub channel | the same JSON as `traffic:latest`, published after it is set |
+
+Write order per cycle:
+1. `HSET` the hash in batches of 2,000 fields, then `EXPIRE` it, all in one
+   non-transactional pipeline (no MULTI/EXEC).
+2. `SET traffic:latest` (written only after step 1 succeeds).
+3. `PUBLISH traffic.published`.
+
+If step 1 fails, the pointer still names the previous complete hash; the
+partial hash is never referenced and expires. Readers must always resolve
+`traffic:latest` first and then read the hash it names. Subscribers should
+treat the event as a hint and still verify the hash (the adapter checks that
+it covers every edge). Pub/Sub is fire-and-forget, so a subscriber that misses
+an event should fall back to reading `traffic:latest`. The legacy
+`edge_weight:<id>` keys are no longer written.
+At 75,996 edges this is 41 write commands per cycle, down from 76,038 inside
+one MULTI/EXEC (counted on fakeredis, tests/ml/test_traffic_publish.py).

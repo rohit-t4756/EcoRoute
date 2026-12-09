@@ -14,8 +14,6 @@ import math
 import pytest
 import redis
 
-pytestmark = pytest.mark.xfail(strict=True, reason="pending M3a: publish_snapshot")
-
 PUNE_EDGE_COUNT = 75_996  # edges in the Pune export (Architect's Thoughts D3)
 
 
@@ -130,3 +128,25 @@ def test_bridge_cycle_publishes_without_legacy_keys(redis_log, tmp_path):
     assert latest["graph_version"] == "g-test" and latest["traffic_version"] == result.version
     assert client.hgetall("traffic:batch:" + result.version) == {"1": "1.25", "2": "1.25", "3": "1.25"}
     assert not list(client.scan_iter("edge_weight:*"))
+
+
+def test_integration_adapter_reads_a_published_snapshot(redis_log, tmp_path):
+    """Contract check against the consumer (imported read-only from integration/)."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "routing-engine" / "integration"))
+    from redis_traffic_adapter import RedisTrafficAdapter
+
+    client, _ = redis_log
+    graph_dir = tmp_path / "graph"
+    graph_dir.mkdir()
+    (graph_dir / "metadata.txt").write_text("schema_version=1\ngraph_version=g1\n")
+    (graph_dir / "edges.csv").write_text(
+        "edge_id,from_node_id,to_node_id,length_meters,speed_limit_kph,road_class\n"
+        + "".join(f"{i},{i},{i + 1},10,30,x\n" for i in range(1, 4501)))
+    values, metadata = snapshot(4500)
+    service().publish_snapshot(client, values, metadata, ttl=900)
+    directory, version = RedisTrafficAdapter(client, graph_dir, tmp_path / "out").prepare_latest()
+    assert version == "ml-1-abc"
+    factors = (Path(directory) / "factors.csv").read_text().splitlines()
+    assert len(factors) == 1 + 4500
