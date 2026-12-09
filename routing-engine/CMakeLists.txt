@@ -147,6 +147,7 @@ if(BUILD_TESTING)
     if(ECOROUTE_PENDING_TESTS)
         ecoroute_test(traffic_swap TrafficSwapTests)
         ecoroute_test(warm_up WarmUpTests)
+        ecoroute_test(adaptive_sampling AdaptiveSamplingTests)
     endif()
     if(ECOROUTE_BUILD_BENCHMARKS)
         # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
@@ -165,5 +166,9 @@ if(BUILD_TESTING)
             "${PROJECT_SOURCE_DIR}/tests/test_cli_traffic_swap.py" "$<TARGET_FILE:ecoroute_cli>"
             "${PROJECT_SOURCE_DIR}")
         set_tests_properties(CliTrafficSwapTests PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+        add_test(NAME GoldenRouteTests COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/test_golden_routes.py" "$<TARGET_FILE:ecoroute_cli>"
+            "${PROJECT_SOURCE_DIR}")
+        set_tests_properties(GoldenRouteTests PROPERTIES TIMEOUT 120)
     endif()
 endif()
