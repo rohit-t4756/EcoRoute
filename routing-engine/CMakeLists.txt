@@ -8,6 +8,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 include(CTest)
 
 option(ECOROUTE_BUILD_BENCHMARKS "Build deterministic synthetic benchmarks" ON)
+option(ECOROUTE_PENDING_TESTS "Build tests-first suites for not-yet-implemented APIs" OFF)
 set(ECOROUTE_SANITIZERS "" CACHE STRING "GCC/Clang sanitizers, e.g. undefined or address,undefined")
 
 # Build RoutingKit directly from the pinned Git submodule
@@ -142,6 +143,10 @@ if(BUILD_TESTING)
     ecoroute_test(snap_radius SnapRadiusTests)
     # Tests-first (Phase A): expected to fail until the behaviour lands.
     set_tests_properties(SnapRadiusTests PROPERTIES WILL_FAIL TRUE)
+    # Tests for APIs that do not exist yet only compile with ECOROUTE_PENDING_TESTS.
+    if(ECOROUTE_PENDING_TESTS)
+        ecoroute_test(traffic_swap TrafficSwapTests)
+    endif()
     if(ECOROUTE_BUILD_BENCHMARKS)
         # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
         add_test(NAME BenchEngineSmoke COMMAND ecoroute_bench_engine 2000 1)
@@ -155,5 +160,9 @@ if(BUILD_TESTING)
             "${PROJECT_SOURCE_DIR}/tests/test_cli.py" "$<TARGET_FILE:ecoroute_cli>"
             "$<TARGET_FILE:ecoroute_preprocess>" "${PROJECT_SOURCE_DIR}")
         set_tests_properties(ExporterTests CliIntegrationTests PROPERTIES TIMEOUT 120)
+        add_test(NAME CliTrafficSwapTests COMMAND "${Python3_EXECUTABLE}"
+            "${PROJECT_SOURCE_DIR}/tests/test_cli_traffic_swap.py" "$<TARGET_FILE:ecoroute_cli>"
+            "${PROJECT_SOURCE_DIR}")
+        set_tests_properties(CliTrafficSwapTests PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
     endif()
 endif()
