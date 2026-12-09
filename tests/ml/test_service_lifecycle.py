@@ -8,8 +8,6 @@ import threading
 import pytest
 from prometheus_client import CollectorRegistry
 
-pytestmark = pytest.mark.xfail(strict=True, reason="pending M3c: shutdown + metrics")
-
 
 def service():
     return importlib.import_module("app.ml_service")

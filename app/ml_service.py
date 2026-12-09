@@ -5,7 +5,9 @@ import csv
 import json
 import logging
 import math
+import signal
 import sys
+import threading
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,6 +15,7 @@ import requests
 import numpy as np
 from datetime import datetime, timezone
 from dotenv import load_dotenv
+from prometheus_client import REGISTRY, Counter, Gauge, Histogram, start_http_server
 from scripts.ml_pipeline.inference import get_predictor
 from sqlalchemy import create_engine, text
 from app.ml import feature_contract as contract
@@ -34,6 +37,8 @@ WEATHER_ATTEMPTS = 3
 WEATHER_BACKOFF_SECONDS = 0.5  # doubles after each failed attempt
 WEATHER_TIMEOUT_SECONDS = 3
 WEATHER_CACHE_SECONDS = 300
+
+DEFAULT_METRICS_PORT = 9101
 
 logger = logging.getLogger("ecoroute.ml")
 
@@ -279,20 +284,88 @@ class MLTrafficBridge:
         return self.update_edge_weights(all_edges)
 
 
-if __name__ == "__main__":
-    configure_logging()
-    bridge = MLTrafficBridge()
+class ServiceMetrics:
+    """Prometheus metrics for the worker (Change Plan S2.2: cycle duration,
+    edges published, last success timestamp)."""
+
+    def __init__(self, registry=None):
+        registry = registry if registry is not None else REGISTRY
+        self.cycles = Counter("ml_traffic_cycles", "Traffic cycles by outcome (success, skipped, failure).",
+                              ["outcome"], registry=registry)
+        self.duration = Histogram("ml_traffic_cycle_duration_seconds", "Wall time of one traffic cycle.",
+                                  buckets=(0.5, 1, 2.5, 5, 10, 30, 60, 120, 300), registry=registry)
+        self.edges = Gauge("ml_traffic_edges_published", "Edges in the last published snapshot.",
+                           registry=registry)
+        self.last_success = Gauge("ml_traffic_last_success_timestamp_seconds",
+                                  "Unix time of the last successful publication.", registry=registry)
+        self.weather_failures = Counter("ml_weather_fetch_failures",
+                                        "Weather fetches that fell back to defaults after retries.",
+                                        registry=registry)
+
+    def cycle(self, outcome, duration_seconds, result=None):
+        self.cycles.labels(outcome=outcome).inc()
+        self.duration.observe(duration_seconds)
+        if result is not None:
+            self.edges.set(result.edges)
+            self.last_success.set(time.time())
+
+    def weather_failure(self):
+        self.weather_failures.inc()
+
+
+def run(bridge, stop_event, interval_seconds, metrics=None):
+    """Run cycles until stop_event is set. A stop requested during a cycle lets
+    that cycle finish (a snapshot is never half-published by shutdown); the
+    wait between cycles is interrupted immediately."""
+    while not stop_event.is_set():
+        started = time.monotonic()
+        result = None
+        try:
+            result = bridge.run_cycle()
+            outcome = "success" if result is not None else "skipped"
+            if result is not None:
+                log_event(logger, logging.INFO, "snapshot_published",
+                          traffic_version=result.version, edges=result.edges)
+        except Exception:
+            outcome = "failure"
+            logger.exception("cycle_failed", extra={"event": "cycle_failed"})
+        duration = time.monotonic() - started
+        log_event(logger, logging.INFO, "cycle_complete", outcome=outcome, duration_seconds=round(duration, 3))
+        if metrics is not None:
+            metrics.cycle(outcome, duration, result)
+        if stop_event.wait(interval_seconds):
+            break
+
+
+def install_signal_handlers(stop_event):
+    def request_stop(signum, frame):
+        log_event(logger, logging.INFO, "shutdown_requested", signal=signal.Signals(signum).name)
+        stop_event.set()
+
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, request_stop)
+
+
+def main(bridge_factory=MLTrafficBridge, install_signals=True, stop_event=None, registry=None) -> int:
+    """Returns the process exit code: 1 if Redis is unreachable, else 0 after a clean stop."""
+    bridge = bridge_factory()
     if not bridge.connection_verification():
         log_event(logger, logging.ERROR, "redis_ping_failed")
-    else:
-        log_event(logger, logging.INFO, "worker_started")
-        # The continuous background worker loop
-        while True:
-            try:
-                result = bridge.run_cycle()
-                if result is not None:
-                    log_event(logger, logging.INFO, "snapshot_published",
-                              traffic_version=result.version, edges=result.edges)
-            except Exception:
-                logger.exception("cycle_failed", extra={"event": "cycle_failed"})
-            time.sleep(int(os.getenv("ML_INTERVAL_SECONDS", "300")))
+        return 1
+    metrics = ServiceMetrics(registry)
+    bridge.on_weather_failure = metrics.weather_failure
+    port = int(os.getenv("ML_METRICS_PORT", str(DEFAULT_METRICS_PORT)))
+    start_http_server(port, registry=registry if registry is not None else REGISTRY)
+    stop_event = stop_event if stop_event is not None else threading.Event()
+    if install_signals:
+        install_signal_handlers(stop_event)
+    interval = int(os.getenv("ML_INTERVAL_SECONDS", "300"))
+    log_event(logger, logging.INFO, "worker_started", metrics_port=port, interval_seconds=interval)
+    run(bridge, stop_event, interval, metrics)
+    log_event(logger, logging.INFO, "worker_stopped")
+    return 0
+
+
+if __name__ == "__main__":
+    configure_logging()
+    sys.exit(main())
