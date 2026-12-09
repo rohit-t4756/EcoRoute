@@ -57,3 +57,35 @@ were approximately 0.605ms and 0.578ms.
 Raw results: benchmark_results.json. Reproduce using the commands in validation.md.
 Real network memory/latency, full profile update costs at NYC scale, repeated
 trials and percentile distributions remain deployment work.
+## Synthetic 75k-arc graph: traffic update and first query (Linux)
+
+**SYNTHETIC.** Grid side 157: 24,649 nodes, 74,917 arcs (the closest grid to the
+75,000 target). Traffic multipliers are synthetic (1.0-1.9). The four vehicle
+profiles are the demo values from `config/vehicle_profiles.example.csv`. This is
+not Pune or any other real network. Pune's export has 75,996 arcs, so this grid
+is only similar in size.
+
+Host: Linux 7.3.7 (Arch), Intel Core i7-13620H (16 logical CPUs), GCC 16.2.1,
+release preset. Single process, 10 traffic updates, seed 20261025.
+
+```
+cmake --preset release -DECOROUTE_BUILD_BENCHMARKS=ON && cmake --build --preset release
+./build/release/ecoroute_bench_engine 75000 10 0.5
+./build/release/ecoroute_bench 157 2000 4
+```
+
+`ecoroute_bench_engine` drives the public `Engine` API. After each
+`updateTraffic`, it times the first `routeNodes` call for each profile at p=0.5,
+then a second call with a different node pair (objectives cached, route cache
+miss). Raw output:
+`docs/benchmarks/synthetic-75k-engine-*.json` and `synthetic-75k-cch-*.json`.
+
+| Measurement (median of 10 updates) | Baseline (before warm-up) |
+|---|---:|
+| `updateTraffic`, ms | 59.2 |
+| First query after update, ms | 308.8 |
+| Warm query (objectives cached), ms | 1.1 |
+
+The first query pays for three CCH customizations (p = 1, 0.5, 0), about 100 ms
+each on this graph (`metric_customization_ms` 99.6 in the CCH bench). These are
+measurements from one machine, not latency guarantees.

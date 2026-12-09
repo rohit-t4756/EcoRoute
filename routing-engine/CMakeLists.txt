@@ -107,6 +107,9 @@ ecoroute_executable(ecoroute_cli apps/route_cli.cpp)
 ecoroute_executable(ecoroute_preprocess apps/preprocess_main.cpp)
 if(ECOROUTE_BUILD_BENCHMARKS)
     ecoroute_executable(ecoroute_bench benchmarks/bench_routes.cpp)
+    ecoroute_executable(ecoroute_bench_engine benchmarks/bench_engine.cpp)
+    target_compile_definitions(ecoroute_bench_engine PRIVATE
+        ECOROUTE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 endif()
 
 if(BUILD_TESTING)
@@ -135,6 +138,12 @@ if(BUILD_TESTING)
     ecoroute_test(runtime RuntimeTests)
     ecoroute_test(engine EngineTests)
     ecoroute_test(service ServiceContractTests)
+    ecoroute_test(bench_grid BenchGridTests)
+    if(ECOROUTE_BUILD_BENCHMARKS)
+        # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
+        add_test(NAME BenchEngineSmoke COMMAND ecoroute_bench_engine 2000 1)
+        set_tests_properties(BenchEngineSmoke PROPERTIES TIMEOUT 120)
+    endif()
     find_package(Python3 COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_test(NAME ExporterTests COMMAND "${Python3_EXECUTABLE}"
