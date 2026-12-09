@@ -13,8 +13,6 @@ import onnxruntime as ort
 import pandas as pd
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="pending M2: seeding, parity, metrics.json")
-
 PARITY_TOLERANCE = 1e-4
 
 
