@@ -80,7 +80,7 @@ then a second call with a different node pair (objectives cached, route cache
 miss). Raw output:
 `docs/benchmarks/synthetic-75k-engine-*.json` and `synthetic-75k-cch-*.json`.
 
-| Measurement (median of 10 updates) | Baseline (before warm-up) |
+| Measurement (median of 10 updates) | Baseline (before warm-up, C1) |
 |---|---:|
 | `updateTraffic`, ms | 59.2 |
 | First query after update, ms | 308.8 |
@@ -93,6 +93,30 @@ Same graph and host, 10 further snapshots, `synthetic-75k-engine-c3-swap.json`:
 2.3 ms), `updateTraffic` median 59.6 ms. With `update`, the version flips at
 the end of a ~60 ms call on each worker in turn. With prepare/activate, that
 work happens before the barrier, and the flip itself is the activate call.
+
+### Objective warm-up (after C4)
+
+Same graph and host. Same binary run with `warm_up=none` (the pre-C4
+behaviour) and with the default `warm_up_preferences=0,0.5,1`, 4 profiles,
+10 updates. Files: `synthetic-75k-engine-c4-warmup-{off,on}.json`.
+
+| Measurement (median of 10) | Warm-up off | Warm-up on |
+|---|---:|---:|
+| First query after update, ms | 309.9 | 1.17 |
+| First query per profile after update, ms | 309.8 | 1.10 |
+| Warm query, ms | 1.10 | 1.15 |
+| `updateTraffic`, ms | 59.2 | 238.6 |
+| `prepareTraffic`, ms | 58.6 | 239.7 |
+| Engine create, ms | 782 | 955 |
+| Peak RSS, MB | 135.7 | 272.9 |
+
+Trade-off: warm-up customizes 4 profiles x 3 preferences = 12 objectives in
+parallel (16 logical CPUs here), so updates take ~180 ms longer. A
+single-threaded serve worker answers no queries during that time. Warmed
+objectives are pinned. During an update, the pinned objectives of the old and
+new snapshot exist together, which roughly doubles peak memory on this graph.
+Fewer CPUs mean a longer warm-up. Shrink `warm_up_preferences` to trade
+first-query latency for update time and memory.
 
 The first query pays for three CCH customizations (p = 1, 0.5, 0), about 100 ms
 each on this graph (`metric_customization_ms` 99.6 in the CCH bench). These are
