@@ -69,10 +69,15 @@ Result<void> validateEngineOptions(const EngineOptions& o) {
         o.integer_scale == 0 || o.max_cached_objectives > 64 || o.max_cached_routes > 4096 ||
         !token(o.cost_model_version) || !token(o.objective_version) ||
         o.warm_up_preferences.size() > 16 ||
+        (o.alternative_strategy != "fixed" && o.alternative_strategy != "adaptive") ||
+        o.adaptive_samples < 5 || o.adaptive_samples > 7 ||
+        !std::isfinite(o.alternative_max_jaccard) || o.alternative_max_jaccard < 0.0 ||
+        o.alternative_max_jaccard > 1.0 ||
         !std::all_of(o.warm_up_preferences.begin(), o.warm_up_preferences.end(),
                      [](double p) { return std::isfinite(p) && p >= 0.0 && p <= 1.0; })) {
         return Result<void>::failure(ErrorCode::InvalidArgument,
-            "Invalid engine paths, numeric limits, cache limits, warm-up preferences or version identifiers.");
+            "Invalid engine paths, numeric limits, cache limits, warm-up preferences, "
+            "alternative-route settings or version identifiers.");
     }
     return Result<void>::success();
 }
@@ -121,6 +126,13 @@ Result<EngineOptions> loadEngineOptions(const std::string& filename) {
             else if (key == "max_cached_routes") o.max_cached_routes = count(value);
             else if (key == "cost_model_version") o.cost_model_version = value;
             else if (key == "objective_version") o.objective_version = value;
+            else if (key == "alternative_strategy") o.alternative_strategy = value;
+            else if (key == "adaptive_samples") {
+                const auto n = count(value);
+                if (n > 1000) throw std::invalid_argument("adaptive_samples out of range.");
+                o.adaptive_samples = static_cast<unsigned>(n);
+            }
+            else if (key == "alternative_max_jaccard") o.alternative_max_jaccard = number(value);
             else if (key == "warm_up_preferences") {
                 o.warm_up_preferences.clear();
                 if (!value.empty())

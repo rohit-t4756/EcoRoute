@@ -263,6 +263,11 @@ struct Engine::Impl {
         route_options.selected_time_preference = request.urgency_preference;
         route_options.neighboring_steps_each_side = 0; // Prefetch is opt-in in the lower-level API.
         route_options.max_pool_routes = 3;
+        if (options.alternative_strategy == "adaptive") {
+            route_options.preference_sampling = PreferenceSampling::Adaptive;
+            route_options.adaptive_samples = options.adaptive_samples;
+            route_options.max_jaccard_overlap = options.alternative_max_jaccard;
+        }
         WeightBuilderOptions weight_options{options.reference_time_seconds,
                                              options.reference_co2e_grams, options.integer_scale};
         auto provider = [&](double preference) -> Result<ObjectivePath> {

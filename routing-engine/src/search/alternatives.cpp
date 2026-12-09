@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <iterator>
 #include <string>
 #include <utility>
 #include <vector>
@@ -104,6 +105,18 @@ double preferenceDistance(
     }
 
     return best;
+}
+
+// |A intersect B| / |A union B| over distinct arc indices; 0 for two empty paths.
+double arcJaccard(std::vector<unsigned> a, std::vector<unsigned> b) {
+    std::sort(a.begin(), a.end());
+    a.erase(std::unique(a.begin(), a.end()), a.end());
+    std::sort(b.begin(), b.end());
+    b.erase(std::unique(b.begin(), b.end()), b.end());
+    std::vector<unsigned> common;
+    std::set_intersection(a.begin(), a.end(), b.begin(), b.end(), std::back_inserter(common));
+    const std::size_t united = a.size() + b.size() - common.size();
+    return united == 0 ? 0.0 : static_cast<double>(common.size()) / static_cast<double>(united);
 }
 
 } // namespace
@@ -203,6 +216,17 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
         );
     }
 
+    const bool adaptive = options.preference_sampling == PreferenceSampling::Adaptive;
+    if (adaptive && (options.adaptive_samples < 5 || options.adaptive_samples > 7)) {
+        return CandidateResult::failure(ErrorCode::InvalidArgument,
+            "Adaptive sampling needs 5..7 preference samples.");
+    }
+    if (!std::isfinite(options.max_jaccard_overlap) || options.max_jaccard_overlap < 0.0 ||
+        options.max_jaccard_overlap > 1.0) {
+        return CandidateResult::failure(ErrorCode::InvalidArgument,
+            "Jaccard overlap threshold must be in [0, 1].");
+    }
+
     // --------------------------------------------------
     // 2. Build the preference schedule.
     // --------------------------------------------------
@@ -225,7 +249,8 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
 
     // If the pool can contain only essential paths,
     // avoid unnecessary neighboring CCH customizations.
-    if (options.max_pool_routes > essential_count) {
+    // Adaptive sampling chooses its own extra preferences instead.
+    if (!adaptive && options.max_pool_routes > essential_count) {
 
         for (unsigned step = 1;
              step <= options.neighboring_steps_each_side;
@@ -260,7 +285,9 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
     // Tracks which paths correspond to essential results.
     std::vector<bool> essential_candidate;
 
-    for (const PreferenceRequest& request : requests) {
+    // Queries one preference and merges its path into the candidates.
+    // Returns the index of the candidate that preference produced.
+    auto run = [&](const PreferenceRequest& request) -> Result<std::size_t> {
 
         auto query = [&]() -> Result<ObjectivePath> {
             if (query_objective) return query_objective(request.value);
@@ -278,7 +305,7 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
         }();
 
         if (!query.ok()) {
-            return CandidateResult::failure(
+            return Result<std::size_t>::failure(
                 query.error().code,
                 "CCH route query failed: " +
                     query.error().message
@@ -288,7 +315,7 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
         if (!std::isfinite(query.value().integer_scale) || query.value().integer_scale <= 0.0 ||
             std::isnan(query.value().maximum_path_objective_error) ||
             query.value().maximum_path_objective_error < 0.0) {
-            return CandidateResult::failure(ErrorCode::InvalidMetric,
+            return Result<std::size_t>::failure(ErrorCode::InvalidMetric,
                 "Objective provider returned invalid numerical scale/error metadata.");
         }
         const ObjectiveScore score{request.value, query.value().path.total_cost,
@@ -321,7 +348,7 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
                 essential_candidate[index] ||
                 request.essential;
 
-            continue;
+            return Result<std::size_t>::success(index);
         }
 
         // New unique route: calculate its physical totals.
@@ -334,7 +361,7 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
         );
 
         if (!totals.ok()) {
-            return CandidateResult::failure(
+            return Result<std::size_t>::failure(
                 totals.error().code,
                 totals.error().message
             );
@@ -352,6 +379,61 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
 
         candidates.push_back(std::move(candidate));
         essential_candidate.push_back(request.essential);
+        return Result<std::size_t>::success(candidates.size() - 1);
+    };
+
+    // (preference, candidate index) for every distinct preference queried.
+    std::vector<std::pair<double, std::size_t>> sampled;
+    auto sample = [&](double preference, bool essential) -> Result<void> {
+        auto index = run({preference, essential});
+        if (!index.ok()) return Result<void>::failure(index.error().code, index.error().message);
+        sampled.emplace_back(preference, index.value());
+        return Result<void>::success();
+    };
+
+    for (const PreferenceRequest& request : requests) {
+        auto done = sample(request.value, request.essential);
+        if (!done.ok()) return CandidateResult::failure(done.error().code, done.error().message);
+    }
+
+    if (adaptive) {
+        // The midpoint is a cheap first split when the selection is lopsided.
+        if (std::none_of(sampled.begin(), sampled.end(),
+                         [](const auto& s) { return s.first == 0.5; })) {
+            auto done = sample(0.5, false);
+            if (!done.ok()) return CandidateResult::failure(done.error().code, done.error().message);
+        }
+        // Bisect the adjacent interval whose endpoint routes differ most in
+        // normalized (time, CO2e). Under linear scalarization a path optimal at
+        // both endpoints is optimal throughout, so equal-path intervals are
+        // skipped. Intervals narrower than 1/64 are not split further.
+        while (sampled.size() < options.adaptive_samples) {
+            std::sort(sampled.begin(), sampled.end());
+            double time_scale = 0.0, co2_scale = 0.0;
+            for (const auto& candidate : candidates) {
+                time_scale = std::max(time_scale, candidate.totals.duration_seconds);
+                co2_scale = std::max(co2_scale, candidate.totals.co2e_grams);
+            }
+            time_scale = time_scale > 0.0 ? time_scale : 1.0;
+            co2_scale = co2_scale > 0.0 ? co2_scale : 1.0;
+            double best_score = -1.0;
+            std::size_t best = 0;
+            for (std::size_t i = 0; i + 1 < sampled.size(); ++i) {
+                const auto& [low, low_route] = sampled[i];
+                const auto& [high, high_route] = sampled[i + 1];
+                if (low_route == high_route || high - low < 1.0 / 64.0) continue;
+                const auto& a = candidates[low_route].totals;
+                const auto& b = candidates[high_route].totals;
+                const double score =
+                    std::fabs(a.duration_seconds - b.duration_seconds) / time_scale +
+                    std::fabs(a.co2e_grams - b.co2e_grams) / co2_scale;
+                if (score > best_score) { best_score = score; best = i; }
+            }
+            if (best_score < 0.0) break;
+            const double middle = (sampled[best].first + sampled[best + 1].first) / 2.0;
+            auto done = sample(middle, false);
+            if (!done.ok()) return CandidateResult::failure(done.error().code, done.error().message);
+        }
     }
 
     if (candidates.empty()) {
@@ -456,6 +538,15 @@ Result<std::vector<RouteCandidate>> generateAlternativeRoutes(
 
         if (selected_routes.size() >= options.max_pool_routes) {
             break;
+        }
+
+        // Adaptive: skip an extra that mostly repeats a route already kept.
+        if (adaptive && std::any_of(selected_routes.begin(), selected_routes.end(),
+                [&](const RouteCandidate& kept) {
+                    return arcJaccard(kept.path.arc_indices, candidates[index].path.arc_indices) >
+                           options.max_jaccard_overlap;
+                })) {
+            continue;
         }
 
         selected_routes.push_back(candidates[index]);
