@@ -141,8 +141,6 @@ if(BUILD_TESTING)
     ecoroute_test(service ServiceContractTests)
     ecoroute_test(bench_grid BenchGridTests)
     ecoroute_test(snap_radius SnapRadiusTests)
-    # Tests-first (Phase A): expected to fail until the behaviour lands.
-    set_tests_properties(SnapRadiusTests PROPERTIES WILL_FAIL TRUE)
     # Tests for APIs that do not exist yet only compile with ECOROUTE_PENDING_TESTS.
     if(ECOROUTE_PENDING_TESTS)
         ecoroute_test(traffic_swap TrafficSwapTests)

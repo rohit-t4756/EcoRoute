@@ -127,7 +127,8 @@ struct EngineOptions {
     double reference_time_seconds = 60.0;
     double reference_co2e_grams = 100.0;
     unsigned integer_scale = 1000000;
-    double max_snap_distance_meters = 1000.0;
+    // SRS FR-ROUTE-3: snap at most 250 m by default; override per deployment.
+    double max_snap_distance_meters = 250.0;
     double max_traffic_multiplier = 100.0;
     bool allow_missing_traffic = false;
     bool allow_free_flow = false;

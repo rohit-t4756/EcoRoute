@@ -71,7 +71,8 @@ zero metrics and GeoJSON Point, including isolated nodes by ID.
 ## Snapping v1 boundary
 
 The k-d tree indexes unit-sphere coordinates, handling antimeridian and poles.
-Great-circle distance is bounded by max_snap_distance_meters. Source/target
+Great-circle distance is bounded by max_snap_distance_meters (default 250 m,
+SRS FR-ROUTE-3; set it in the engine config). Source/target
 eligibility requires an outgoing/incoming non-self arc; ties use external node
 ID. Equal input coordinates use Any eligibility for zero-length requests.
 Eligibility does not prove connectivity. A disconnected nearest eligible pair
