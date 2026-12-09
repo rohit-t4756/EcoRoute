@@ -60,6 +60,11 @@ approximation/detour flags and comparison deltas. A path can carry several
 roles. Source=self returns a Point and zero metrics. recommended_route_id names
 the exact selected route and is scoped to that response.
 
+Coordinate requests snap each endpoint to the nearest eligible node within
+`max_snap_distance_meters` (default 250 m, SRS FR-ROUTE-3); farther points fail
+with `SnapFailed`. `origin_snap_distance_meters` and
+`destination_snap_distance_meters` report the distances actually used.
+
 objective_scores associate integer_cost with its own preference/scale/error
 bound. They are diagnostics. Display duration_seconds, distance_meters,
 fuel_milliliters, electricity_wh and co2e_grams as the physical quantities.
