@@ -107,21 +107,17 @@ std::shared_ptr<const MetricSnapshot> SnapshotManager::current() const {
     return std::atomic_load_explicit(&active_, std::memory_order_acquire);
 }
 
-Result<void> SnapshotManager::publish(TrafficSnapshot traffic) {
-    auto prepared = prepare(std::move(traffic));
-    if (!prepared.ok()) return Result<void>::failure(prepared.error().code, prepared.error().message);
-
-    // Preparation can be expensive; it does not hold the publication mutex.
-    // Compare versions under the mutex so an older concurrent update cannot win.
-    std::lock_guard<std::mutex> lock(publication_mutex_);
-    const auto previous = current();
-    const auto& next = prepared.value()->traffic().metadata();
-    const auto& old = previous->traffic().metadata();
+Result<void> SnapshotManager::checkSuccessor(const MetricSnapshot& next_bundle,
+                                             const MetricSnapshot& previous, bool& unchanged) {
+    unchanged = false;
+    const auto& next = next_bundle.traffic().metadata();
+    const auto& old = previous.traffic().metadata();
     if (next.traffic_version == old.traffic_version) {
         if (next.valid_from_unix_seconds == old.valid_from_unix_seconds &&
             next.valid_until_unix_seconds == old.valid_until_unix_seconds &&
-            prepared.value()->traffic().multipliers() == previous->traffic().multipliers() &&
-            prepared.value()->traffic().missingFactorCount() == previous->traffic().missingFactorCount()) {
+            next_bundle.traffic().multipliers() == previous.traffic().multipliers() &&
+            next_bundle.traffic().missingFactorCount() == previous.traffic().missingFactorCount()) {
+            unchanged = true;
             return Result<void>::success();
         }
         return Result<void>::failure(ErrorCode::VersionMismatch, "A traffic version cannot identify different data.");
@@ -130,8 +126,56 @@ Result<void> SnapshotManager::publish(TrafficSnapshot traffic) {
         return Result<void>::failure(ErrorCode::InvalidTrafficSnapshot,
             "A new traffic version must have a strictly newer validity start.");
     }
+    return Result<void>::success();
+}
+
+Result<void> SnapshotManager::publish(TrafficSnapshot traffic) {
+    auto prepared = prepare(std::move(traffic));
+    if (!prepared.ok()) return Result<void>::failure(prepared.error().code, prepared.error().message);
+
+    // Preparation can be expensive; it does not hold the publication mutex.
+    // Compare versions under the mutex so an older concurrent update cannot win.
+    std::lock_guard<std::mutex> lock(publication_mutex_);
+    bool unchanged = false;
+    auto valid = checkSuccessor(*prepared.value(), *current(), unchanged);
+    if (!valid.ok() || unchanged) return valid;
     std::atomic_store_explicit(&active_, std::move(prepared.value()), std::memory_order_release);
     return Result<void>::success();
+}
+
+Result<std::shared_ptr<const MetricSnapshot>> SnapshotManager::stage(TrafficSnapshot traffic) {
+    using R = Result<std::shared_ptr<const MetricSnapshot>>;
+    auto prepared = prepare(std::move(traffic));
+    if (!prepared.ok()) return R::failure(prepared.error().code, prepared.error().message);
+    std::lock_guard<std::mutex> lock(publication_mutex_);
+    bool unchanged = false;
+    auto valid = checkSuccessor(*prepared.value(), *current(), unchanged);
+    if (!valid.ok()) return R::failure(valid.error().code, valid.error().message);
+    staged_ = prepared.value();
+    return R::success(std::move(prepared.value()));
+}
+
+Result<std::shared_ptr<const MetricSnapshot>> SnapshotManager::activate(const std::string& traffic_version) {
+    using R = Result<std::shared_ptr<const MetricSnapshot>>;
+    std::lock_guard<std::mutex> lock(publication_mutex_);
+    if (!staged_) return R::failure(ErrorCode::VersionMismatch, "No traffic snapshot is staged.");
+    if (staged_->traffic().metadata().traffic_version != traffic_version)
+        return R::failure(ErrorCode::VersionMismatch,
+            "Staged traffic version is " + staged_->traffic().metadata().traffic_version + ".");
+    // An update may have published since the prepare; re-check against it.
+    bool unchanged = false;
+    auto valid = checkSuccessor(*staged_, *current(), unchanged);
+    if (!valid.ok()) return R::failure(valid.error().code, valid.error().message);
+    auto next = std::move(staged_);
+    staged_.reset();
+    if (unchanged) return R::success(current());
+    std::atomic_store_explicit(&active_, next, std::memory_order_release);
+    return R::success(std::move(next));
+}
+
+std::shared_ptr<const MetricSnapshot> SnapshotManager::staged() const {
+    std::lock_guard<std::mutex> lock(publication_mutex_);
+    return staged_;
 }
 
 } // namespace ecoroute

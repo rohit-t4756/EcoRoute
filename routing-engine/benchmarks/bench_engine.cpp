@@ -8,6 +8,7 @@
  *                      (objective and route caches are cold for that profile)
  *   - warm_query_ms:   a second, different node pair for the same profile and
  *                      preference (objectives cached, route cache miss)
+ *   - prepare_ms / activate_ms: the two-phase swap on further snapshots
  *
  * All data is synthetic: grid geometry, traffic factors and the demo vehicle
  * profiles in config/vehicle_profiles.example.csv. The numbers describe this
@@ -132,7 +133,7 @@ int main(int argc, char** argv) {
         work = fs::temp_directory_path() /
                ("ecoroute-bench-engine-" + std::to_string(Clock::now().time_since_epoch().count()));
         writeGraph(work / "graph", grid);
-        for (unsigned version = 0; version <= rounds; ++version)
+        for (unsigned version = 0; version <= 2 * rounds; ++version)
             writeTraffic(work / ("traffic-" + std::to_string(version)), grid, version);
 
         EngineOptions options;
@@ -172,6 +173,16 @@ int main(int argc, char** argv) {
                 }
             }
         }
+        std::vector<double> prepare_ms, activate_ms;
+        for (unsigned round = rounds + 1; round <= 2 * rounds; ++round) {
+            const auto prepare_start = Clock::now();
+            require(engine.prepareTraffic((work / ("traffic-" + std::to_string(round))).string()));
+            prepare_ms.push_back(milliseconds(prepare_start));
+            const auto activate_start = Clock::now();
+            require(engine.activateTraffic("synthetic-traffic-" + std::to_string(round)));
+            activate_ms.push_back(milliseconds(activate_start));
+        }
+        const auto prepare = summarize(prepare_ms), activate = summarize(activate_ms);
         const auto update = summarize(update_ms), first = summarize(first_query_ms),
                    first_profile = summarize(first_profile_first_query_ms),
                    warm = summarize(warm_query_ms);
@@ -194,6 +205,9 @@ int main(int argc, char** argv) {
             << ",\n  \"engine_create_ms\": " << create_ms
             << ",\n  \"update_ms_median\": " << update.median
             << ",\n  \"update_ms_max\": " << update.max
+            << ",\n  \"prepare_ms_median\": " << prepare.median
+            << ",\n  \"activate_ms_median\": " << activate.median
+            << ",\n  \"activate_ms_max\": " << activate.max
             << ",\n  \"first_query_after_update_ms_median\": " << first_profile.median
             << ",\n  \"first_query_after_update_ms_max\": " << first_profile.max
             << ",\n  \"first_query_per_profile_ms_median\": " << first.median

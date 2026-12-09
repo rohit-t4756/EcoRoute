@@ -67,6 +67,7 @@ std::string engineStatusJson(const EngineStatus& status) {
     return "{\"schema_version\":1,\"ready\":" + std::string(status.ready ? "true" : "false") +
            ",\"graph_version\":" + quote(status.graph_version) +
            ",\"traffic_version\":" + quote(status.traffic_version) +
+           ",\"staged_traffic_version\":" + quote(status.staged_traffic_version) +
            ",\"message\":" + quote(status.status_message) + "}";
 }
 
