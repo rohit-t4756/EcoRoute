@@ -4,6 +4,8 @@ Include ecoroute/engine.hpp and link ecoroute_core. Engine::create(options) load
 the graph, profiles and initial traffic; route(request) resolves coordinates;
 routeNodes(source,target,request) accepts external uint64 node IDs.
 updateTraffic(directory) atomically publishes a complete validated bundle.
+prepareTraffic(directory) and activateTraffic(version) split that into two
+phases for multi-worker consistency (see "Two-phase traffic swap" below).
 status() returns initialization/version information; readiness does not mean
 traffic is valid for every requested departure. Route/status/update calls may
 overlap. Do not move or destroy an engine during calls.
@@ -29,8 +31,39 @@ health
 nodes 1 4 "petrol_demo" 0.5 1800000000 3 0.25 600
 coordinates 40 -74 40.01 -73.99 "petrol_demo" 0.5 1800000000 3 0.25 600
 update "absolute/path/to/new/traffic"
+prepare "absolute/path/to/new/traffic"
+activate "traffic-version"
 quit
 ```
+
+health, update, prepare and activate reply with the status JSON or an error
+JSON. Status JSON fields: schema_version, ready, graph_version,
+traffic_version, staged_traffic_version (added; empty string when nothing is
+staged), message.
+
+### Two-phase traffic swap (additive)
+
+`update` is unchanged. `prepare` and `activate` were added so a coordinator
+can move every worker to snapshot N+1 together (SRS FR-TRAF-3, Change Plan
+S7.4; ADR docs/adr/0001-two-phase-traffic-swap.md):
+
+1. `prepare "<dir>"` loads and validates the snapshot and builds per-profile
+   metrics into a single staged slot. Queries keep using the active snapshot.
+   On failure the active snapshot and any previously staged snapshot are kept,
+   and the error JSON is returned. A later successful prepare replaces the
+   staged snapshot.
+2. After every worker prepared successfully, `activate "<version>"` publishes
+   the staged snapshot if its traffic_version equals `<version>`. If nothing
+   is staged or the versions differ, it returns error code `VersionMismatch`
+   and changes nothing. Activation re-applies the update rules against the
+   snapshot active at that moment (a newer validity start is required).
+3. If any worker fails to prepare, the coordinator does not activate. All
+   workers stay on the old version, and the next prepare replaces the stale
+   staged slot.
+
+The repository's Python coordinator (integration/grpc_server.py) still uses
+`update`. Switching it to prepare/activate is integration work outside the
+engine.
 
 Use integration/engine_client.py rather than formatting commands in a backend.
 It uses subprocess argument arrays without a shell, serializes requests, parses

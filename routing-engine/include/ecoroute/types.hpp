@@ -144,6 +144,8 @@ struct EngineStatus {
     std::string graph_version;
     std::string traffic_version;
     std::string status_message;
+    // Prepared by prepareTraffic and awaiting activateTraffic; empty if none.
+    std::string staged_traffic_version;
 };
 
 } // namespace ecoroute

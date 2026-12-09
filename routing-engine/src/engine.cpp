@@ -325,12 +325,20 @@ Result<RouteResponse> Engine::routeNodes(std::uint64_t source, std::uint64_t tar
     }
 }
 
+namespace {
+Result<TrafficSnapshot> loadTrafficDirectory(const std::string& directory, const RoutingGraph& graph,
+                                             const std::string& graph_version, const EngineOptions& options) {
+    const std::filesystem::path path(directory);
+    return loadTrafficSnapshot({path / "metadata.txt", path / "factors.csv"}, graph, graph_version,
+                               trafficPolicy(options));
+}
+} // namespace
+
 Result<void> Engine::updateTraffic(const std::string& snapshot_directory) {
     if (!impl_) return Result<void>::failure(ErrorCode::Unavailable, "Engine is not initialized.");
     try {
-        const std::filesystem::path path(snapshot_directory);
-        auto traffic = loadTrafficSnapshot({path / "metadata.txt", path / "factors.csv"},
-            impl_->graph->routing_graph, impl_->graph->graph_version, trafficPolicy(impl_->options));
+        auto traffic = loadTrafficDirectory(snapshot_directory, impl_->graph->routing_graph,
+                                            impl_->graph->graph_version, impl_->options);
         if (!traffic.ok()) return failure<void>(traffic.error());
         auto published = impl_->snapshots->publish(std::move(traffic.value()));
         if (published.ok()) {
@@ -346,10 +354,45 @@ Result<void> Engine::updateTraffic(const std::string& snapshot_directory) {
     }
 }
 
+Result<void> Engine::prepareTraffic(const std::string& snapshot_directory) {
+    if (!impl_) return Result<void>::failure(ErrorCode::Unavailable, "Engine is not initialized.");
+    try {
+        auto traffic = loadTrafficDirectory(snapshot_directory, impl_->graph->routing_graph,
+                                            impl_->graph->graph_version, impl_->options);
+        if (!traffic.ok()) return failure<void>(traffic.error());
+        auto staged = impl_->snapshots->stage(std::move(traffic.value()));
+        if (!staged.ok()) return failure<void>(staged.error());
+        return Result<void>::success();
+    } catch (const std::bad_alloc&) {
+        return Result<void>::failure(ErrorCode::ResourceExhausted, "Traffic prepare exhausted memory.");
+    } catch (const std::exception& e) {
+        return Result<void>::failure(ErrorCode::InternalError, e.what());
+    }
+}
+
+Result<void> Engine::activateTraffic(const std::string& traffic_version) {
+    if (!impl_) return Result<void>::failure(ErrorCode::Unavailable, "Engine is not initialized.");
+    try {
+        auto activated = impl_->snapshots->activate(traffic_version);
+        if (!activated.ok()) return failure<void>(activated.error());
+        std::lock_guard<std::mutex> lock(impl_->cache_mutex);
+        // Entries are keyed by snapshot identity; drop those of other snapshots.
+        impl_->objectives.remove_if([&](const auto& o) { return o.snapshot != activated.value(); });
+        impl_->routes.remove_if([&](const auto& r) { return r.snapshot != activated.value(); });
+        return Result<void>::success();
+    } catch (const std::bad_alloc&) {
+        return Result<void>::failure(ErrorCode::ResourceExhausted, "Traffic activation exhausted memory.");
+    } catch (const std::exception& e) {
+        return Result<void>::failure(ErrorCode::InternalError, e.what());
+    }
+}
+
 EngineStatus Engine::status() const {
-    if (!impl_) return {false, {}, {}, "Engine is not initialized."};
+    if (!impl_) return {false, {}, {}, "Engine is not initialized.", {}};
     auto snapshot = impl_->snapshots->current();
+    auto staged = impl_->snapshots->staged();
     return {true, impl_->graph->graph_version, snapshot->traffic().metadata().traffic_version,
-            "Ready; traffic validity is checked against each request departure time."};
+            "Ready; traffic validity is checked against each request departure time.",
+            staged ? staged->traffic().metadata().traffic_version : std::string{}};
 }
 } // namespace ecoroute

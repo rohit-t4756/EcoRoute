@@ -22,6 +22,13 @@ public:
                                     std::uint64_t target_node_id,
                                     const RouteRequest& request) const;
     Result<void> updateTraffic(const std::string& snapshot_directory);
+    // Two-phase swap for multi-worker consistency (docs/api.md). prepare loads,
+    // validates and builds metrics into one staged slot; queries keep using the
+    // active snapshot. A failed prepare leaves active and staged untouched.
+    // activate publishes the staged snapshot if its version matches, otherwise
+    // VersionMismatch. updateTraffic is unchanged and does not use the slot.
+    Result<void> prepareTraffic(const std::string& snapshot_directory);
+    Result<void> activateTraffic(const std::string& traffic_version);
     EngineStatus status() const;
 
     ~Engine();
