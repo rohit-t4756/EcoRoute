@@ -41,8 +41,18 @@ std::string execute(Engine& engine, const std::string& line) {
         auto updated = engine.updateTraffic(path);
         return updated.ok() ? engineStatusJson(engine.status()) : errorJson(updated.error());
     }
+    if (operation == "prepare") {
+        const auto path = word(in); exhausted(in);
+        auto prepared = engine.prepareTraffic(path);
+        return prepared.ok() ? engineStatusJson(engine.status()) : errorJson(prepared.error());
+    }
+    if (operation == "activate") {
+        const auto version = word(in); exhausted(in);
+        auto activated = engine.activateTraffic(version);
+        return activated.ok() ? engineStatusJson(engine.status()) : errorJson(activated.error());
+    }
     if (operation != "nodes" && operation != "coordinates")
-        throw std::invalid_argument("Expected nodes, coordinates, update or health.");
+        throw std::invalid_argument("Expected nodes, coordinates, update, prepare, activate or health.");
     RouteRequest request;
     std::uint64_t source = 0, target = 0;
     if (operation == "nodes") { source = integer<std::uint64_t>(word(in)); target = integer<std::uint64_t>(word(in)); }

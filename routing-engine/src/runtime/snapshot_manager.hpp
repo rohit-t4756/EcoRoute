@@ -51,18 +51,32 @@ public:
     // is rejected, including when publishers complete out of order.
     Result<void> publish(TrafficSnapshot traffic);
 
+    // Two-phase publication (prepare/activate). stage() prepares a complete
+    // bundle into a single staged slot without touching the active one; a
+    // failure leaves both the active and any previously staged bundle intact.
+    // activate() publishes the staged bundle only if its version matches, after
+    // re-checking it against whatever is active at that moment.
+    Result<std::shared_ptr<const MetricSnapshot>> stage(TrafficSnapshot traffic);
+    Result<std::shared_ptr<const MetricSnapshot>> activate(const std::string& traffic_version);
+    std::shared_ptr<const MetricSnapshot> staged() const;
+
 private:
     SnapshotManager(std::shared_ptr<const LoadedGraphSnapshot> graph,
                     std::vector<VehicleProfile> profiles,
                     CostModelOptions cost_options, std::string cost_model_version);
     Result<std::shared_ptr<const MetricSnapshot>> prepare(TrafficSnapshot traffic) const;
+    // Publication rules shared by publish/stage/activate. Sets unchanged when
+    // next is byte-for-byte the active bundle's data.
+    static Result<void> checkSuccessor(const MetricSnapshot& next, const MetricSnapshot& previous,
+                                       bool& unchanged);
 
     std::shared_ptr<const LoadedGraphSnapshot> graph_;
     std::vector<VehicleProfile> profiles_;
     CostModelOptions cost_options_;
     std::string cost_model_version_;
     std::shared_ptr<const MetricSnapshot> active_;
-    std::mutex publication_mutex_;
+    std::shared_ptr<const MetricSnapshot> staged_;  // guarded by publication_mutex_
+    mutable std::mutex publication_mutex_;
 };
 
 } // namespace ecoroute

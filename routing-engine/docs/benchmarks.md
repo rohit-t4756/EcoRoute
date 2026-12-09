@@ -86,6 +86,14 @@ miss). Raw output:
 | First query after update, ms | 308.8 |
 | Warm query (objectives cached), ms | 1.1 |
 
+### Two-phase swap (after C3)
+
+Same graph and host, 10 further snapshots, `synthetic-75k-engine-c3-swap.json`:
+`prepareTraffic` median 59.0 ms, `activateTraffic` median 0.004 ms (max
+2.3 ms), `updateTraffic` median 59.6 ms. With `update`, the version flips at
+the end of a ~60 ms call on each worker in turn. With prepare/activate, that
+work happens before the barrier, and the flip itself is the activate call.
+
 The first query pays for three CCH customizations (p = 1, 0.5, 0), about 100 ms
 each on this graph (`metric_customization_ms` 99.6 in the CCH bench). These are
 measurements from one machine, not latency guarantees.

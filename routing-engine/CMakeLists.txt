@@ -141,9 +141,9 @@ if(BUILD_TESTING)
     ecoroute_test(service ServiceContractTests)
     ecoroute_test(bench_grid BenchGridTests)
     ecoroute_test(snap_radius SnapRadiusTests)
+    ecoroute_test(traffic_swap TrafficSwapTests)
     # Tests for APIs that do not exist yet only compile with ECOROUTE_PENDING_TESTS.
     if(ECOROUTE_PENDING_TESTS)
-        ecoroute_test(traffic_swap TrafficSwapTests)
         ecoroute_test(warm_up WarmUpTests)
         ecoroute_test(adaptive_sampling AdaptiveSamplingTests)
     endif()
@@ -163,7 +163,7 @@ if(BUILD_TESTING)
         add_test(NAME CliTrafficSwapTests COMMAND "${Python3_EXECUTABLE}"
             "${PROJECT_SOURCE_DIR}/tests/test_cli_traffic_swap.py" "$<TARGET_FILE:ecoroute_cli>"
             "${PROJECT_SOURCE_DIR}")
-        set_tests_properties(CliTrafficSwapTests PROPERTIES TIMEOUT 120 WILL_FAIL TRUE)
+        set_tests_properties(CliTrafficSwapTests PROPERTIES TIMEOUT 120)
         add_test(NAME GoldenRouteTests COMMAND "${Python3_EXECUTABLE}"
             "${PROJECT_SOURCE_DIR}/tests/test_golden_routes.py" "$<TARGET_FILE:ecoroute_cli>"
             "${PROJECT_SOURCE_DIR}")
