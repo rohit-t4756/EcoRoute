@@ -1,4 +1,7 @@
 import os
+import sys
+from pathlib import Path
+
 import pandas as pd
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -6,6 +9,11 @@ from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
 import xgboost as xgb
 from onnxmltools import convert_xgboost
 from onnxconverter_common.data_types import FloatTensorType
+
+if __package__ in (None, ""):
+    # Run as a script: make the repository root importable for app.ml.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.ml.feature_contract import FEATURE_ORDER
 
 def load_pune_data(csv_path="pune_traffic_data.csv"):
     """
@@ -25,18 +33,8 @@ def load_pune_data(csv_path="pune_traffic_data.csv"):
 def train_pune_model(df):
     print("\n--- Training Pune XGBoost Congestion Model ---")
     
-    # 9 Enhanced Features (Temporal + Spatial/Road + Environmental)
-    feature_cols = [
-        'hour', 
-        'day_of_week', 
-        'is_peak_hour', 
-        'road_type', 
-        'speed_limit_kmh', 
-        'lanes', 
-        'is_oneway', 
-        'rain_mm', 
-        'temperature_2m'
-    ]
+    # 9 features in the shared contract order (app/ml/feature_contract.py)
+    feature_cols = list(FEATURE_ORDER)
     target_col = 'congestion_multiplier'
     
     X = df[feature_cols].astype(np.float32)
