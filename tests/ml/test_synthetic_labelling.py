@@ -11,7 +11,6 @@ from pathlib import Path
 
 import pytest
 
-PENDING = pytest.mark.xfail(strict=True, reason="pending M4: model card + honest wording")
 
 ROOT = Path(__file__).resolve().parents[2]
 CARD = ROOT / "app" / "ml" / "MODEL_CARD.md"
@@ -21,7 +20,6 @@ def card_text():
     return CARD.read_text(encoding="utf-8").lower()
 
 
-@PENDING
 def test_model_card_states_labels_are_synthetic():
     text = card_text()
     assert "synthetic" in text
@@ -29,14 +27,12 @@ def test_model_card_states_labels_are_synthetic():
     assert "not validated against observed traffic" in text
 
 
-@PENDING
 def test_model_card_describes_weather_source_and_fallback():
     text = card_text()
     assert "open-meteo" in text
     assert "fallback" in text and "random" in text
 
 
-@PENDING
 def test_model_card_has_limitations_and_metrics_pointer():
     text = card_text()
     assert "## known limitations" in text
@@ -44,7 +40,7 @@ def test_model_card_has_limitations_and_metrics_pointer():
     assert "asia/kolkata" in text
 
 
-@pytest.mark.parametrize("path", [pytest.param("scripts/ml_pipeline/fetch_pune_data.py", marks=PENDING),
+@pytest.mark.parametrize("path", ["scripts/ml_pipeline/fetch_pune_data.py",
                                   "scripts/ml_pipeline/train_and_export.py",
                                   "scripts/ml_pipeline/inference.py",
                                   "app/ml_service.py"])
