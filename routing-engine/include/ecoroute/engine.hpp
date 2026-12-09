@@ -30,6 +30,7 @@ public:
     Result<void> prepareTraffic(const std::string& snapshot_directory);
     Result<void> activateTraffic(const std::string& traffic_version);
     EngineStatus status() const;
+    CacheStatistics cacheStatistics() const;
 
     ~Engine();
     Engine(Engine&&) noexcept;

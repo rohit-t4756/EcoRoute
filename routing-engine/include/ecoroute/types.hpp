@@ -132,10 +132,23 @@ struct EngineOptions {
     double max_traffic_multiplier = 100.0;
     bool allow_missing_traffic = false;
     bool allow_free_flow = false;
+    // LRU objective entries; warmed entries below are pinned and not counted.
     std::size_t max_cached_objectives = 6;
+    // Preferences customized for every profile whenever a traffic snapshot is
+    // loaded (create, update, prepare), so first queries skip CCH customization
+    // (SRS NFR-PERF-2). Each value in [0, 1]; empty disables warm-up.
+    std::vector<double> warm_up_preferences{0.0, 0.5, 1.0};
     std::size_t max_cached_routes = 64;
     std::string cost_model_version = "additive-v1-uncalibrated";
     std::string objective_version = "normalized-v1";
+};
+
+// Objective (customized CCH metric) cache counters, for diagnostics and tests.
+struct CacheStatistics {
+    std::uint64_t objective_hits = 0;
+    std::uint64_t objective_misses = 0;    // query-time customizations
+    std::size_t warmed_objectives = 0;     // pinned by the most recent load
+    std::size_t cached_objectives = 0;     // entries currently held
 };
 
 // Reports whether the engine is ready to serve requests.

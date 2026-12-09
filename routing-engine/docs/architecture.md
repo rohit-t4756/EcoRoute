@@ -49,9 +49,12 @@ responses by default. Objective identity is captured snapshot + profile + exact
 double preference; the Engine's graph/config/profile definitions are immutable.
 Response identity additionally includes resolved nodes, departure, route cap,
 detour thresholds and snap distances. No nearby preference is substituted.
-A traffic update clears caches; late in-flight insertions retain their old
-snapshot identity and cannot satisfy a new-snapshot lookup. Zero disables each
-cache. Profile metric preparation is O(profiles * arcs); profile count is capped
+A traffic update drops entries of snapshots that are neither active nor
+staged. Late in-flight insertions keep their old snapshot identity and cannot
+satisfy a new-snapshot lookup. Zero disables each LRU cache. Separately, each
+load warms `warm_up_preferences` x profiles objectives in parallel against the
+not-yet-visible bundle and pins them outside the LRU cap (NFR-PERF-2;
+measured cost in benchmarks.md). Profile metric preparation is O(profiles * arcs); profile count is capped
 at 64. Cache caps are entry limits, not hard process-memory limits.
 
 ## Route behavior
