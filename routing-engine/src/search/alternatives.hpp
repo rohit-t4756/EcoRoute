@@ -68,6 +68,11 @@ struct RouteCandidate {
     std::vector<ObjectiveScore> objective_scores;
 };
 
+// Fixed: query 1.0, the selected preference, 0.0 (plus optional neighbours).
+// Adaptive: additionally bisect between sampled preferences whose routes
+// differ most, then filter extras by strict Pareto dominance and arc overlap.
+enum class PreferenceSampling { Fixed, Adaptive };
+
 struct AlternativeRouteOptions {
 
     // Full CSR topology validation is needed for public callers. The Engine
@@ -98,6 +103,18 @@ struct AlternativeRouteOptions {
     // The caller should surface excessive detours
     // appropriately to the user.
     double max_detour_factor = 1.5;
+
+    PreferenceSampling preference_sampling = PreferenceSampling::Fixed;
+
+    // Adaptive only: distinct preferences queried in total, including 1.0, the
+    // selected preference and 0.0. Must be 5..7. Neighbour sampling is ignored.
+    unsigned adaptive_samples = 5;
+
+    // Adaptive only: an EXTRA route is dropped when the Jaccard similarity of
+    // its arc set with any already-kept route exceeds this value, in [0, 1].
+    // UNTUNED placeholder default: the Change Plan names F2.2 but specifies no
+    // threshold, and no real-network calibration has been done.
+    double max_jaccard_overlap = 0.8;
 };
 
 // Generates an internal pool of CCH route candidates.

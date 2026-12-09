@@ -118,6 +118,30 @@ new snapshot exist together, which roughly doubles peak memory on this graph.
 Fewer CPUs mean a longer warm-up. Shrink `warm_up_preferences` to trade
 first-query latency for update time and memory.
 
+### Adaptive preference sampling (after C5)
+
+Same graph and host, warm-up on, p=0.5. After the update rounds, 200 seeded
+node pairs are routed for the first demo profile.
+`synthetic-75k-engine-c5-{fixed,adaptive}.json`, `adaptive_samples=5`,
+`alternative_max_jaccard=0.8` (untuned placeholders).
+
+| Measurement | fixed | adaptive |
+|---|---:|---:|
+| Responses with 3 distinct routes (of 200) | 112 | 143 |
+| Routes per response, mean | 2.51 | 2.66 |
+| Sample query, median ms | 1.02 | 1.45 |
+| Sample query, max ms | 1.50 | 207.4 |
+| First query after update, median ms | 1.20 | 208.2 |
+
+Adaptive mode queries up to two more preferences per request. Which ones it
+queries depends on the routes found, so they are usually not among the warmed
+0/0.5/1. The first query for a new preference pays CCH customization (about
+100 ms each here), which accounts for the 208 ms. Warming 0.25 and 0.75 as
+well would probably reduce that at more update time and memory; this has not
+been measured. On a synthetic grid, "more distinct routes" says nothing about
+route quality on real roads. That would need evaluation on the Pune graph,
+which has not been done. Adaptive stays off by default.
+
 The first query pays for three CCH customizations (p = 1, 0.5, 0), about 100 ms
 each on this graph (`metric_customization_ms` 99.6 in the CCH bench). These are
 measurements from one machine, not latency guarantees.

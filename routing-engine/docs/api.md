@@ -52,6 +52,24 @@ Warmed objectives are pinned outside the `max_cached_objectives` LRU cap. If
 warm-up fails, the load fails and the previous snapshot stays active. An
 empty `warm_up_preferences=` disables it.
 
+### Alternative-route sampling (opt-in)
+
+`alternative_strategy=fixed` (default) queries exactly 1.0, the selected
+preference and 0.0, and its output is unchanged (tests/golden/).
+`alternative_strategy=adaptive` also queries 0.5 and then bisects the adjacent
+pair of sampled preferences whose routes differ most in normalized
+(time, CO2e). It stops at `adaptive_samples` distinct preferences (5..7) or
+when no interval can usefully be split. Intervals whose endpoints return the
+same path are skipped, because under the linear objective that path is optimal
+throughout. Extra routes (not fastest/selected/lowest-emission) must pass the
+existing detour bound and must not be strictly Pareto-dominated in
+(time, CO2e). Exact ties are not dominance. An extra is also dropped if the
+Jaccard similarity of its arc set with a route already kept exceeds
+`alternative_max_jaccard`. The three essential roles are never dropped. The
+response shape and the 1..3 route cap are unchanged. Change Plan F2.2 gives no
+thresholds, so the defaults (5 samples, 0.8) are untuned placeholders.
+Measured cost: docs/benchmarks.md.
+
 ### Two-phase traffic swap (additive)
 
 `update` is unchanged. `prepare` and `activate` were added so a coordinator
