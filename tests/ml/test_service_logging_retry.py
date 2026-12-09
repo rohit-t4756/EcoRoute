@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import requests
 
-pytestmark = pytest.mark.xfail(strict=True, reason="pending M3b: logging + weather retry")
+PENDING = pytest.mark.xfail(strict=True, reason="pending M3b: logging + weather retry")
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -47,6 +47,7 @@ def make_bridge(responses, sleeps):
     return bridge, calls
 
 
+@PENDING
 def test_no_print_calls_in_service():
     tree = ast.parse((ROOT / "app" / "ml_service.py").read_text())
     prints = [n.lineno for n in ast.walk(tree)
@@ -54,6 +55,7 @@ def test_no_print_calls_in_service():
     assert prints == []
 
 
+@PENDING
 def test_json_formatter_emits_event_and_fields():
     s = service()
     stream = io.StringIO()
@@ -74,6 +76,7 @@ def test_json_formatter_emits_event_and_fields():
     assert "ts" in record
 
 
+@PENDING
 def test_weather_retries_with_exponential_backoff():
     sleeps = []
     bridge, calls = make_bridge([requests.ConnectionError("down"), Response(503), OK], sleeps)
@@ -82,6 +85,7 @@ def test_weather_retries_with_exponential_backoff():
     assert sleeps == [0.5, 1.0]
 
 
+@PENDING
 def test_weather_gives_up_after_three_attempts_and_logs(caplog):
     sleeps = []
     bridge, calls = make_bridge([requests.Timeout("slow")] * 3 + [OK], sleeps)
