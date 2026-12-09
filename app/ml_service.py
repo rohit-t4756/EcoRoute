@@ -11,8 +11,21 @@ from datetime import datetime, timezone
 from dotenv import load_dotenv
 from scripts.ml_pipeline.inference import get_predictor
 from sqlalchemy import create_engine, text
+from app.ml import feature_contract as contract
 
 load_dotenv()
+
+
+def build_feature_matrix(edge_ids, edge_attributes, instant, rain_mm, temperature_2m):
+    """Model input rows for edge_ids via the shared feature contract.
+
+    edge_attributes maps edge id -> (road_category, speed_limit_kmh); missing
+    edges get the contract defaults for an unknown category. instant must be
+    timezone-aware; time features use Asia/Kolkata.
+    """
+    edges = [contract.edge_features(*edge_attributes.get(edge_id, (None, None))) for edge_id in edge_ids]
+    return np.array(contract.feature_rows(instant, edges, rain_mm, temperature_2m), dtype=np.float64)
+
 
 class MLTrafficBridge:
     def __init__(self):
@@ -33,14 +46,6 @@ class MLTrafficBridge:
         if not db_url:
             raise ValueError("DATABASE_URL must be configured; do not use hardcoded credentials")
         self.engine = create_engine(db_url)
-
-        self.category_map = {
-            'express_and_highways': 2,
-            'arterial_roads': 2,
-            'district_roads': 1,
-            'rural_roads': 0,
-            'alleyways': 0
-        }
 
         # In-memory weather cache (5-minute TTL)
         self._weather_cache = None
@@ -64,7 +69,8 @@ class MLTrafficBridge:
         with (Path(graph['directory'])/'edges.csv').open(newline='',encoding='utf-8') as fp:
             return [int(row['edge_id']) for row in csv.DictReader(fp)]
 
-    def get_current_weather(self, lat: float = 18.5204, lon: float = 73.8567) -> tuple[float, float]:
+    def get_current_weather(self, lat: float = contract.PUNE_LATITUDE,
+                            lon: float = contract.PUNE_LONGITUDE) -> tuple[float, float]:
         """
         Fetches real-time precipitation (mm) and temperature (C) for Pune from Open-Meteo API.
         Includes a lightweight 5-minute memory cache to prevent spamming the API.
@@ -78,76 +84,48 @@ class MLTrafficBridge:
             res = requests.get(url, timeout=3)
             if res.status_code == 200:
                 current_data = res.json().get("current", {})
-                rain = float(current_data.get("precipitation", 0.0))
-                temp = float(current_data.get("temperature_2m", 28.0))
+                rain = float(current_data.get("precipitation", contract.DEFAULT_RAIN_MM))
+                temp = float(current_data.get("temperature_2m", contract.DEFAULT_TEMPERATURE_C))
                 self._weather_cache = (rain, temp)
                 self._weather_cache_time = current_ts
                 return rain, temp
         except Exception as e:
             print(f"Weather API notice: {e}. Using fallback defaults.")
 
-        return 0.0, 28.0
+        return contract.DEFAULT_RAIN_MM, contract.DEFAULT_TEMPERATURE_C
 
     def update_edge_weights(self, edgeIDs: list[int]):
         now = datetime.now(timezone.utc)
-        try:
-            from zoneinfo import ZoneInfo
-            now = now.astimezone(ZoneInfo("Asia/Kolkata"))
-        except Exception:
-            now = now.astimezone()
-        hour = now.hour
-        day = now.weekday()
-        is_peak = 1 if (8 <= hour <= 11 or 17 <= hour <= 21) else 0
 
         # Real-time weather fetched live via Open-Meteo API for Pune (@Pranav)
         rain_mm, temperature_2m = self.get_current_weather()
 
-        # 1. Fetch real road classifications and speeds from PostGIS
-        edge_data = {}
+        # 1. Road category and speed per edge from PostGIS: id -> (category, speed)
+        edge_attributes = {}
         with self.engine.connect() as conn:
             query = text("SELECT id, road_category, speed_limit FROM edges WHERE id = ANY(:ids)")
-            result = conn.execute(query, {"ids": edgeIDs})
-            
-            for row in result:
-                tier = self.category_map.get(str(row.road_category), 0)
-                speed_limit = row.speed_limit if row.speed_limit else (30 if tier == 0 else (50 if tier == 1 else 80))
-                
-                lanes = 1 if tier == 0 else (2 if tier == 1 else 3)
-                is_oneway = 1 if tier == 2 else 0
-                
-                edge_data[row.id] = {
-                    "tier": tier,
-                    "speed": speed_limit,
-                    "lanes": lanes,
-                    "oneway": is_oneway
-                }
+            for row in conn.execute(query, {"ids": edgeIDs}):
+                edge_attributes[row.id] = (str(row.road_category) if row.road_category else None,
+                                           row.speed_limit)
 
         # In the synthetic demonstration, the DB intentionally has no roads.
         # Use the graph snapshot's actual directed edge IDs and attributes.
-        if not edge_data and edgeIDs:
+        if not edge_attributes and edgeIDs:
             try:
                 graph = json.loads(Path('/data/active_graph.json').read_text(encoding='utf-8'))
                 if graph['source'] == 'synthetic-demo':
                     with (Path(graph['directory'])/'edges.csv').open(newline='',encoding='utf-8') as fp:
                         for row in csv.DictReader(fp):
-                            tier = self.category_map.get(row['road_class'], 1)
-                            edge_data[int(row['edge_id'])] = {
-                                'tier':tier, 'speed':float(row['speed_limit_kph'] or 30),
-                                'lanes':1 if tier == 0 else (2 if tier == 1 else 3),
-                                'oneway':0}
+                            edge_attributes[int(row['edge_id'])] = (
+                                row['road_class'] or None, float(row['speed_limit_kph'] or 0) or None)
             except (OSError,KeyError,ValueError):
                 pass
 
-        # 2. Build the 9-feature matrix
-        features = []
-        for edge_id in edgeIDs:
-            ed = edge_data.get(edge_id, {"tier": 0, "speed": 30, "lanes": 1, "oneway": 0})
-            features.append([
-                hour, day, is_peak, ed["tier"], ed["speed"], ed["lanes"], ed["oneway"], rain_mm, temperature_2m
-            ])
+        # 2. Build the 9-feature matrix (shared contract; IST time features)
+        features = build_feature_matrix(edgeIDs, edge_attributes, now, rain_mm, temperature_2m)
 
         # 3. Execute batch inference
-        predictions = self.predictor.predict_batch(np.array(features))
+        predictions = self.predictor.predict_batch(features)
         
         # 4. Publish one IMMUTABLE batch; the latest pointer is written last.
         # This prevents C++ from observing a mixture of old/new factor values.

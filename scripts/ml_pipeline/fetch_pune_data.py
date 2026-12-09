@@ -1,33 +1,54 @@
 import os
-import requests
-import pandas as pd
-import numpy as np
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode
 
-def fetch_pune_weather(days_back=60):
+import numpy as np
+import pandas as pd
+import requests
+
+if __package__ in (None, ""):
+    # Run as a script: make the repository root importable for app.ml.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.ml import feature_contract as contract
+
+ARCHIVE_ENDPOINT = "https://archive-api.open-meteo.com/v1/archive"
+
+
+def archive_url(start_date: str, end_date: str) -> str:
+    """Open-Meteo archive query. timezone= makes the returned hourly timestamps
+    Asia/Kolkata local time; without it they are GMT."""
+    params = {
+        "latitude": contract.PUNE_LATITUDE,
+        "longitude": contract.PUNE_LONGITUDE,
+        "start_date": start_date,
+        "end_date": end_date,
+        "hourly": "temperature_2m,precipitation",
+        "timezone": contract.TIMEZONE_NAME,
+    }
+    return ARCHIVE_ENDPOINT + "?" + urlencode(params, safe=",/")
+
+
+def fetch_pune_weather(days_back=60, now=None):
     """
-    Fetches real historical hourly weather for Pune, India from Open-Meteo API.
-    Coordinates: 18.5204 N, 73.8567 E
+    Fetches historical hourly weather for Pune, India from the Open-Meteo archive.
+    Returned timestamps are timezone-aware Asia/Kolkata. `now` (aware) defaults
+    to the current time; the date range uses the IST calendar date.
     """
     print(f"1. Fetching past {days_back} days of real weather for Pune, India from Open-Meteo...")
-    
-    end_date = datetime.now().strftime('%Y-%m-%d')
-    start_date = (datetime.now() - timedelta(days=days_back)).strftime('%Y-%m-%d')
-    
-    lat, lon = 18.5204, 73.8567  # Pune, Maharashtra, India
-    
-    url = (
-        f"https://archive-api.open-meteo.com/v1/archive?"
-        f"latitude={lat}&longitude={lon}&start_date={start_date}&end_date={end_date}"
-        f"&hourly=temperature_2m,precipitation"
-    )
-    
+
+    local_now = contract.local_time(now or datetime.now(contract.TIMEZONE))
+    end_date = local_now.date()
+    start_date = end_date - timedelta(days=days_back)
+    url = archive_url(start_date.isoformat(), end_date.isoformat())
+
     try:
         res = requests.get(url, timeout=15)
         if res.status_code == 200:
             data = res.json()["hourly"]
             weather_df = pd.DataFrame({
-                "time": pd.to_datetime(data["time"]),
+                "time": pd.to_datetime(data["time"]).tz_localize(contract.TIMEZONE),
                 "temperature_2m": data["temperature_2m"],
                 "rain_mm": data["precipitation"]
             })
@@ -39,7 +60,7 @@ def fetch_pune_weather(days_back=60):
         print(f"   Network notice: {e}. Using calibrated Pune weather distribution.")
     
     # Fallback to realistic Pune weather distribution (60 days * 24 hours)
-    date_rng = pd.date_range(end=datetime.now(), periods=days_back * 24, freq='h')
+    date_rng = pd.date_range(end=pd.Timestamp(local_now).floor("h"), periods=days_back * 24, freq='h')
     weather_df = pd.DataFrame({
         "time": date_rng,
         "temperature_2m": np.random.uniform(20.0, 35.0, size=len(date_rng)),
@@ -99,7 +120,7 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
         
         # Indian Traffic Dynamics:
         # Peak hours: 8:30-11:30 AM (hours 8, 9, 10, 11) and 5:30-9:30 PM (hours 17, 18, 19, 20, 21)
-        is_peak = 1 if (8 <= hour <= 11 or 17 <= hour <= 21) else 0
+        is_peak = contract.is_peak_hour(hour)
         
         # Base congestion demand by time
         if hour in [8, 9, 10, 11]:  # Morning rush
