@@ -10,7 +10,9 @@
  *   G (180 s, 220 g)  Pareto-optimal, never scalarization-optimal; shares b1..b3
  *   E (210 s, 260 g)  strictly dominated by B
  *   H (150 s, 250 g)  ties B exactly on (time, CO2e), disjoint arcs
- * G, E and H are injected through the objective provider to exercise filters. */
+ * G, E and H are injected through the objective provider to exercise filters;
+ * the exact provider gives their private arcs a prohibitive weight so natural
+ * search competes only among A-D (H ties B at every p otherwise). */
 #include "graph/road_network.hpp"
 #include "graph/routing_graph.hpp"
 #include "runtime/configuration.hpp"
@@ -118,7 +120,9 @@ int main() {
             path = as_path(overrides.at(p));
             for (auto arc : path.arc_indices) path.total_cost += weights.value().arc_weights[arc];
         } else {
-            auto found = dijkstraShortestPath(graph, weights.value().arc_weights, source, target);
+            auto natural = weights.value().arc_weights;
+            for (RoadSegmentId id : {71, 72, 51, 52, 61, 62}) natural[arc_of.at(id)] = 1000000000u;
+            auto found = dijkstraShortestPath(graph, natural, source, target);
             if (!found.ok()) return Result<ObjectivePath>::failure(found.error().code, found.error().message);
             path = std::move(found.value());
         }
@@ -134,6 +138,10 @@ int main() {
     check(fixed.preference_sampling == PreferenceSampling::Fixed, "fixed sampling is the default");
     fixed.neighboring_steps_each_side = 0;
     fixed.max_pool_routes = 5;
+    // C (200 s) and G (180 s) exceed the default 1.5x detour bound for extras
+    // relative to A (100 s); that filter is separate, so widen it here and
+    // check its interaction explicitly below.
+    fixed.max_detour_factor = 3.0;
     auto fixed_pool = run(fixed);
     check(fixed_pool.ok() && fixed_pool.value().size() == 3 && contains(fixed_pool.value(), PATH_A) &&
           contains(fixed_pool.value(), PATH_B) && contains(fixed_pool.value(), PATH_D),
@@ -156,6 +164,14 @@ int main() {
         const auto& first = adaptive_pool.value().front();
         check(std::find(first.matching_preferences.begin(), first.matching_preferences.end(), 1.0) !=
               first.matching_preferences.end(), "fastest stays first");
+    }
+
+    {
+        auto default_detour = adaptive;
+        default_detour.max_detour_factor = AlternativeRouteOptions{}.max_detour_factor;
+        auto bounded = run(default_detour);
+        check(bounded.ok() && queried.count(0.25) && !contains(bounded.value(), PATH_C),
+              "adaptive extras still obey the detour bound (C sampled, then filtered at 1.5x)");
     }
 
     adaptive.adaptive_samples = 7;

@@ -138,6 +138,13 @@ struct EngineOptions {
     // loaded (create, update, prepare), so first queries skip CCH customization
     // (SRS NFR-PERF-2). Each value in [0, 1]; empty disables warm-up.
     std::vector<double> warm_up_preferences{0.0, 0.5, 1.0};
+    // Alternative-route sampling: "fixed" (1.0, selected, 0.0; default) or
+    // "adaptive" (bisection to adaptive_samples preferences, 5..7, then strict
+    // Pareto and arc-overlap filtering of extras). adaptive_samples and
+    // alternative_max_jaccard defaults are UNTUNED placeholders.
+    std::string alternative_strategy = "fixed";
+    unsigned adaptive_samples = 5;
+    double alternative_max_jaccard = 0.8;
     std::size_t max_cached_routes = 64;
     std::string cost_model_version = "additive-v1-uncalibrated";
     std::string objective_version = "normalized-v1";
