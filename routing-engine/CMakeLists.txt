@@ -146,6 +146,7 @@ if(BUILD_TESTING)
     # Tests for APIs that do not exist yet only compile with ECOROUTE_PENDING_TESTS.
     if(ECOROUTE_PENDING_TESTS)
         ecoroute_test(traffic_swap TrafficSwapTests)
+        ecoroute_test(warm_up WarmUpTests)
     endif()
     if(ECOROUTE_BUILD_BENCHMARKS)
         # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
