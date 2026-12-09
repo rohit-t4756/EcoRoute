@@ -11,8 +11,6 @@ from datetime import datetime, timezone
 
 import pytest
 
-pytestmark = pytest.mark.xfail(strict=True, reason="pending M1: app/ml/feature_contract.py")
-
 # 03:00 UTC on Monday 2026-01-05 is 08:30 IST: inside the morning peak.
 UTC_INSTANT = datetime(2026, 1, 5, 3, 0, tzinfo=timezone.utc)
 EXPECTED_ORDER = (

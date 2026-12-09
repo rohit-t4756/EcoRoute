@@ -5,3 +5,4 @@ onnxruntime>=1.17,<2
 SQLAlchemy>=2.0,<3
 psycopg2-binary>=2.9,<3
 python-dotenv>=1.0,<2
+tzdata>=2024.1
