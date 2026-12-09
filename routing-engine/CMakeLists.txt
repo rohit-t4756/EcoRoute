@@ -139,6 +139,9 @@ if(BUILD_TESTING)
     ecoroute_test(engine EngineTests)
     ecoroute_test(service ServiceContractTests)
     ecoroute_test(bench_grid BenchGridTests)
+    ecoroute_test(snap_radius SnapRadiusTests)
+    # Tests-first (Phase A): expected to fail until the behaviour lands.
+    set_tests_properties(SnapRadiusTests PROPERTIES WILL_FAIL TRUE)
     if(ECOROUTE_BUILD_BENCHMARKS)
         # Smoke run on a small synthetic grid; the 75k run is manual (docs/benchmarks.md).
         add_test(NAME BenchEngineSmoke COMMAND ecoroute_bench_engine 2000 1)
