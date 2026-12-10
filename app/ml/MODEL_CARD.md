@@ -61,9 +61,14 @@ module.
   seed, split, row counts, feature order, library versions and
   `"labels": "synthetic"`.
 
-On the committed `pune_traffic_data.csv` (48,000 train / 12,000 test rows),
-`main()` measured held-out MAE 0.0774, RMSE 0.1003, R² 0.9779 and ONNX
-parity 2.86e-06 (run on 2026-12-09, outputs written outside the repository).
+The committed model, `pune_traffic_data.csv` and `app/ml/metrics.json` come
+from one run of `main()` on 2026-12-10 with the current pipeline (IST hours).
+On 48,000 train / 12,000 test rows it measured held-out MAE 0.0767,
+RMSE 0.1001, R² 0.9776 and ONNX parity 2.86e-06; `metrics.json` holds the
+exact values and library versions. The weather is the Open-Meteo archive for
+the 60 days up to the run date (fetched successfully, not the random
+fallback), so a rerun on another date uses different weather and gives
+slightly different numbers.
 These numbers show how well the model reproduces the synthetic formula on
 held-out synthetic rows. **They say nothing about real-world accuracy.**
 
@@ -72,12 +77,9 @@ held-out synthetic rows. **They say nothing about real-world accuracy.**
 - The labels are synthetic (see above). No observed speeds, probe data or
   travel times were used, and nothing has been compared against observed
   Pune traffic.
-- **The committed model artifact predates the timezone fix.** Before the
-  shared feature contract, the training data's hours came from GMT archive
-  timestamps, while serving used IST (a 5.5 h skew). The committed
-  `traffic_model.onnx` and `pune_traffic_data.csv` were not regenerated.
-  Retrain with the current pipeline before relying on time-of-day effects.
-  `metrics.json` is not committed for the same reason.
+- Models trained before 2026-12-10 used GMT archive hours while serving used
+  IST (a 5.5 h skew). The committed model was retrained after the shared
+  feature contract fixed this; do not reuse older artifacts.
 - The random 80/20 split lets hours from the same days appear in both train
   and test. This inflates held-out scores relative to a time-based split.
 - Road archetypes and their frequencies are assumptions. Real OSM attributes
