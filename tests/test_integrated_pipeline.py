@@ -15,8 +15,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/'routing-engine'/'integration'))
-sys.path.insert(0,str(ROOT/'scripts'/'integration'))
+sys.path.insert(0,str(ROOT/'services'/'engine'/'gateway'))
+sys.path.insert(0,str(ROOT/'services'/'engine'/'scripts'))
 from prepare_graph import demo_graph
 from export_snapshot import export_snapshot
 from engine_client import EngineProcess,EngineError
@@ -29,13 +29,13 @@ class RedisStub:
 
 
 def check():
-    executable=Path(os.environ.get('ECOROUTE_TEST_CLI',ROOT/'routing-engine'/'build'/'integration'/'ecoroute_cli'))
+    executable=Path(os.environ.get('ECOROUTE_TEST_CLI',ROOT/'services'/'engine'/'build'/'release'/'ecoroute_cli'))
     if not executable.exists():raise SystemExit(f'Build executable before smoke test: {executable}')
     with tempfile.TemporaryDirectory() as directory:
         data=Path(directory);graph=data/'graph'
         nodes,edges=demo_graph();export_snapshot(graph,'smoke-v1',nodes,edges)
         config=data/'engine.conf'
-        config.write_text('\n'.join((f'graph_file={graph}',f'vehicle_profiles_file={ROOT}/routing-engine/config/vehicle_profiles.example.csv',
+        config.write_text('\n'.join((f'graph_file={graph}',f'vehicle_profiles_file={ROOT}/services/engine/config/vehicle_profiles.example.csv',
             'allow_free_flow=true','allow_missing_traffic=true','max_snap_distance_meters=3000','')),encoding='utf-8')
         bridge=EngineProcess(executable,config,timeout_seconds=60)
         try:

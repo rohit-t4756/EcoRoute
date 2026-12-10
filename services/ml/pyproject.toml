@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ecoroute-ml"
+version = "0.1.0"
+description = "EcoRoute congestion model and traffic worker (synthetic labels; see MODEL_CARD.md)"
+requires-python = ">=3.10"
+# Worker dependencies are pinned in requirements/ml.txt; training adds requirements/ml-train.txt.
+
+[tool.setuptools.packages.find]
+include = ["ecoroute_ml*"]
+
+[tool.setuptools.package-data]
+ecoroute_ml = ["model/*.onnx", "model/*.json"]
