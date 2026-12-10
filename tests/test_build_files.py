@@ -68,3 +68,17 @@ def test_root_requirements_installs_every_requirements_file():
 def test_no_legacy_build_files_at_root():
     assert not list(ROOT.glob("Dockerfile*"))
     assert not list(ROOT.glob("requirements[-_]*.txt"))
+
+
+def test_dockerfile_copy_sources_exist():
+    """Every repository path an image copies must exist, so moving a module
+    without updating docker/Dockerfile fails here instead of in docker build."""
+    for line in re.findall(r"^COPY\s+(?!--)(.+)$", DOCKERFILE.read_text(), re.M):
+        *sources, _destination = line.split()
+        for source in sources:
+            assert (ROOT / source).exists(), source
+
+
+def test_dockerfile_commands_run_existing_scripts():
+    for script in re.findall(r"python\s+((?:services|scripts)/\S+\.py)", DOCKERFILE.read_text()):
+        assert (ROOT / script).is_file(), script

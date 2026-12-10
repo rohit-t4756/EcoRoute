@@ -9,7 +9,7 @@
 
 ## Start a complete demo without a pre-existing city database
 
-From the unzipped project root (not inside `routing-engine/`):
+From the unzipped project root (not inside `services/engine/`):
 
 ```powershell
 Copy-Item .env.example .env
@@ -96,12 +96,12 @@ docker compose exec redis redis-cli GET traffic:latest
 docker compose exec redis redis-cli --scan --pattern 'route:v2:*'
 ```
 
-The C++ engine may also be built directly on Windows using `routing-engine/docs/windows_setup.md`, or on Linux:
+The C++ engine may also be built directly on Windows using `services/engine/docs/windows_setup.md`, or on Linux:
 
 ```bash
-cmake -S routing-engine -B routing-engine/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build routing-engine/build/release --parallel 4
-ctest --test-dir routing-engine/build/release --output-on-failure
+cmake -S services/engine -B services/engine/build/release -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build services/engine/build/release --parallel 4
+ctest --test-dir services/engine/build/release --output-on-failure
 ```
 
 The `tests/test_integrated_pipeline.py` Python smoke test additionally exercises the real C++ process, versioned traffic updates, multiple profiles, 12 concurrent local callers and process recovery. Run with a built CLI, or set `ECOROUTE_TEST_CLI=/absolute/path/to/ecoroute_cli`.

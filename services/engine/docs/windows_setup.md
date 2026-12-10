@@ -365,13 +365,9 @@ Repository:
 
 https://github.com/rohit-t4756/EcoRoute
 
-The engine integration was developed on the branch:
-
-```text
-feat/routing-engine-integration
-```
-
-**Use this branch only after it has been pushed to GitHub.** It is separate from the team's existing `running-branch`.
+The engine lives on `main` under `services/engine/`. (It was first developed on
+`feat/routing-engine-integration`; that branch is archived as the tag
+`archive/feat-routing-engine-integration`.)
 
 ### Step 8.1 — Choose a working directory
 
@@ -392,7 +388,7 @@ You may choose any directory where you have write access.
 Run:
 
 ```powershell
-git clone --branch feat/routing-engine-integration --recurse-submodules https://github.com/rohit-t4756/EcoRoute.git
+git clone --branch main --recurse-submodules https://github.com/rohit-t4756/EcoRoute.git
 ```
 
 The `--recurse-submodules` option is important.
@@ -420,26 +416,20 @@ git branch --show-current
 Expected:
 
 ```text
-feat/routing-engine-integration
+main
 ```
 
 ### If the repository was already cloned
 
 There is no need to clone it again.
 
-After checking that local changes are committed or safely saved, switch to the integration branch and update it:
+After checking that local changes are committed or safely saved, switch to `main` and update it:
 
 ```powershell
 git fetch origin
-git switch feat/routing-engine-integration
+git switch main
 git pull --ff-only
 git submodule update --init --recursive
-```
-
-If the branch does not yet exist locally, create a tracking branch with:
-
-```powershell
-git switch --track origin/feat/routing-engine-integration
 ```
 
 Do not overwrite your own uncommitted work when switching branches.
@@ -464,14 +454,14 @@ EcoRoute/
 ├── app/
 ├── database/
 ├── scripts/
-├── routing-engine/
+├── services/engine/
 │   ├── apps/
 │   ├── benchmarks/
 │   ├── config/
 │   ├── docs/
 │   ├── fixtures/
 │   ├── include/
-│   ├── integration/
+│   ├── gateway/
 │   ├── scripts/
 │   ├── service/
 │   ├── src/
@@ -514,7 +504,7 @@ The output should identify RoutingKit at the pinned commit.
 You can also run:
 
 ```powershell
-git -C .\routing-engine\third_party\RoutingKit rev-parse HEAD
+git -C .\services\engine\third_party\RoutingKit rev-parse HEAD
 ```
 
 Expected:
@@ -547,7 +537,7 @@ A detached HEAD inside RoutingKit is expected and is not an error.
 
 **No.**
 
-Our `routing-engine/CMakeLists.txt` creates the `ecoroute_routingkit` library target and compiles the required RoutingKit source files directly.
+Our `services/engine/CMakeLists.txt` creates the `ecoroute_routingkit` library target and compiles the required RoutingKit source files directly.
 
 CMake also handles linking it with the EcoRoute engine.
 
@@ -598,7 +588,7 @@ These are the main compilation commands.
 From the EcoRoute repository root:
 
 ```powershell
-cd routing-engine
+cd services/engine
 ```
 
 Check that the directory contains:
@@ -608,7 +598,7 @@ CMakeLists.txt
 CMakePresets.json
 ```
 
-All remaining build and test commands in this guide assume you are inside `routing-engine/`.
+All remaining build and test commands in this guide assume you are inside `services/engine/`.
 
 ### Step 10.2 — Configure the Debug build
 
@@ -632,7 +622,7 @@ CMake will:
 The generated build directory will be:
 
 ```text
-routing-engine/build/debug/
+services/engine/build/debug/
 ```
 
 A successful configuration should end with messages similar to:
@@ -640,7 +630,7 @@ A successful configuration should end with messages similar to:
 ```text
 -- Configuring done
 -- Generating done
--- Build files have been written to: .../routing-engine/build/debug
+-- Build files have been written to: .../services/engine/build/debug
 ```
 
 The compiler should be the MSYS2 UCRT64 GCC compiler, rather than an unintended compiler from another installation.
@@ -698,7 +688,7 @@ The exact registered test count can depend on whether Python was detected during
 
 ### Run all available tests
 
-From `routing-engine/`:
+From `services/engine/`:
 
 ```powershell
 ctest --preset debug --output-on-failure
@@ -779,7 +769,7 @@ ctest --preset release --output-on-failure
 The output is placed in:
 
 ```text
-routing-engine/build/release/
+services/engine/build/release/
 ```
 
 Debug and Release outputs use separate directories.
@@ -814,7 +804,7 @@ In VS Code:
 Select:
 
 ```text
-EcoRoute/routing-engine
+EcoRoute/services/engine
 ```
 
 This opens the folder containing `CMakeLists.txt` and `CMakePresets.json` as the workspace root.
@@ -892,7 +882,7 @@ The path shown assumes the default MSYS2 installation.
 
 ### Step 13.6 — Verify CMake's selected compiler
 
-In PowerShell, from `routing-engine/`:
+In PowerShell, from `services/engine/`:
 
 ```powershell
 Select-String `
@@ -988,13 +978,13 @@ They do not participate in individual CCH shortest-path queries after the engine
 For Debug builds, look inside:
 
 ```text
-routing-engine/build/debug/
+services/engine/build/debug/
 ```
 
 For Release builds:
 
 ```text
-routing-engine/build/release/
+services/engine/build/release/
 ```
 
 Important targets include:
@@ -1029,7 +1019,7 @@ Once the initial setup is complete, developers do not need to reinstall dependen
 For ordinary changes to existing C++ code:
 
 ```powershell
-cd path\to\EcoRoute\routing-engine
+cd path\to\EcoRoute\services\engine
 ```
 
 Build:
@@ -1174,7 +1164,7 @@ git submodule update --init --recursive
 Verify that the following file exists:
 
 ```text
-routing-engine/third_party/RoutingKit/include/routingkit/customizable_contraction_hierarchy.h
+services/engine/third_party/RoutingKit/include/routingkit/customizable_contraction_hierarchy.h
 ```
 
 Do not create a new submodule or copy a compiled RoutingKit library from another computer.
@@ -1404,10 +1394,10 @@ Once GCC, CMake, Ninja, Zlib, Python, Git, and PATH are configured, the complete
 
 ```powershell
 # Clone the integrated branch with RoutingKit
-git clone --branch feat/routing-engine-integration --recurse-submodules https://github.com/rohit-t4756/EcoRoute.git
+git clone --branch main --recurse-submodules https://github.com/rohit-t4756/EcoRoute.git
 
 # Enter routing engine
-cd EcoRoute\routing-engine
+cd EcoRoute\services\engine
 
 # Configure
 cmake --preset debug
@@ -1428,14 +1418,14 @@ git submodule update --init --recursive
 For optimized builds:
 
 ```powershell
-cd routing-engine
+cd services/engine
 
 cmake --preset release
 cmake --build --preset release --parallel 8
 ctest --preset release --output-on-failure
 ```
 
-Run `cd routing-engine` only when you are currently at the main EcoRoute repository root.
+Run `cd services/engine` only when you are currently at the main EcoRoute repository root.
 
 ---
 

@@ -90,7 +90,7 @@ class Gateway:
 def serve():
     logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
     count=max(1,min(int(os.getenv('ROUTING_WORKERS','2')),8))
-    executable=os.getenv('ECOROUTE_EXECUTABLE','/app/routing-engine/build/release/ecoroute_cli')
+    executable=os.getenv('ECOROUTE_EXECUTABLE','/app/services/engine/build/release/ecoroute_cli')
     cfg=os.getenv('ECOROUTE_CONFIG','/data/engine.conf')
     clients=[EngineProcess(executable,cfg,timeout_seconds=60) for _ in range(count)]
     health=clients[0].health()
