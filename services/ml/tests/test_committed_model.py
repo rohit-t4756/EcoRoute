@@ -11,12 +11,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from app.ml.feature_contract import FEATURE_ORDER
+from ecoroute_ml.feature_contract import FEATURE_ORDER
 
-ROOT = Path(__file__).resolve().parents[2]
-MODEL = ROOT / "app" / "ml" / "traffic_model.onnx"
-METRICS = ROOT / "app" / "ml" / "metrics.json"
-DATASET = ROOT / "pune_traffic_data.csv"
+from ecoroute_ml.paths import DATASET_PATH as DATASET, METRICS_PATH as METRICS, MODEL_DIR
+
+MODEL = MODEL_DIR / "traffic_model.onnx"
 
 
 @pytest.fixture(scope="module")

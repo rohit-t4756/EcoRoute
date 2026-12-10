@@ -1,7 +1,7 @@
 """Single source of the traffic model's feature definitions (SRS FR-TRAF-4).
 
-Training (scripts/ml_pipeline/fetch_pune_data.py, train_and_export.py) and
-serving (scripts/ml_pipeline/inference.py, app/ml_service.py) import this
+Training (training/fetch_pune_data.py, train_and_export.py) and
+serving (inference.py, worker.py) import this
 module. Changing anything here changes the model's input contract: retrain and
 re-export the model with it.
 

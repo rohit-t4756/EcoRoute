@@ -6,14 +6,12 @@ import numpy as np
 import onnxruntime as ort
 import psycopg2
 
-if __package__ in (None, ""):
-    # Run as a script: make the repository root importable for app.ml.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from app.ml import feature_contract as contract
+from . import feature_contract as contract
+from .paths import model_path as default_model_path
 
 
 def map_road_category_to_tier(road_category: str) -> int:
-    """Database road_category -> model road_type tier (app/ml/feature_contract.py)."""
+    """Database road_category -> model road_type tier (ecoroute_ml/feature_contract.py)."""
     return contract.road_tier(road_category)
 
 
@@ -79,24 +77,12 @@ class TrafficCongestionPredictor:
     Production helper class to load traffic_model.onnx and perform
     ultra-fast, low-latency inference using ONNX Runtime for Pune traffic.
     """
-    def __init__(self, model_path: str = "traffic_model.onnx"):
-        resolved_path = None
-        candidates = [
-            model_path,
-            os.path.join("app", "ml", "traffic_model.onnx"),
-            os.path.join(os.path.dirname(__file__), "..", "..", "app", "ml", "traffic_model.onnx"),
-            os.path.join(os.path.dirname(__file__), "traffic_model.onnx"),
-        ]
-        for candidate in candidates:
-            if candidate and os.path.exists(candidate):
-                resolved_path = os.path.abspath(candidate)
-                break
-                
-        if not resolved_path:
-            raise FileNotFoundError(
-                f"ONNX model file not found at '{model_path}'. "
-                "Ensure traffic_model.onnx exists."
-            )
+    def __init__(self, model_path: str | os.PathLike | None = None):
+        """model_path defaults to paths.model_path(): $ML_MODEL_PATH or the committed model."""
+        path = Path(model_path) if model_path is not None else default_model_path()
+        if not path.is_file():
+            raise FileNotFoundError(f"ONNX model file not found at '{path}'.")
+        resolved_path = str(path.resolve())
         
         options = ort.SessionOptions()
         options.log_severity_level = 3
@@ -192,7 +178,7 @@ class TrafficCongestionPredictor:
 
 _predictor_instance = None
 
-def get_predictor(model_path: str = "traffic_model.onnx") -> TrafficCongestionPredictor:
+def get_predictor(model_path: str | os.PathLike | None = None) -> TrafficCongestionPredictor:
     global _predictor_instance
     if _predictor_instance is None:
         _predictor_instance = TrafficCongestionPredictor(model_path)

@@ -13,5 +13,5 @@ def test_dependency_importable(module):
 
 
 def test_ml_modules_importable():
-    importlib.import_module("inference")
-    importlib.import_module("fetch_pune_data")
+    importlib.import_module("ecoroute_ml.inference")
+    importlib.import_module("ecoroute_ml.training.fetch_pune_data")
