@@ -61,3 +61,19 @@ def test_import_does_not_load_worker_dependencies():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                          env={"PYTHONPATH": str(paths.PACKAGE_DIR.parent)})
     assert out.stdout.strip() == ""
+
+
+def test_publisher_is_usable_without_worker_dependencies():
+    """The Redis contract module must not drag in the model, DB or HTTP stack."""
+    code = ("import sys, ecoroute_ml.publisher as p; "
+            "print(','.join(m for m in ('onnxruntime','sqlalchemy','requests','redis','prometheus_client') "
+            "if m in sys.modules)); print(p.POINTER_KEY)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
+                         env={"PYTHONPATH": str(paths.PACKAGE_DIR.parent)})
+    assert out.stdout.split("\n")[:2] == ["", "traffic:latest"]
+
+
+def test_worker_reexports_the_publisher_contract():
+    from ecoroute_ml import publisher, worker
+    assert worker.publish_snapshot is publisher.publish_snapshot
+    assert worker.POINTER_KEY == publisher.POINTER_KEY

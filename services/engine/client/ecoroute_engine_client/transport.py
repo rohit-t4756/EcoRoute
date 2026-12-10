@@ -4,7 +4,6 @@ Wire schema: services/engine/service/gateway.proto (ecoroute.gateway.v1.RoutingG
 Both sides use this module: the gateway server (services/engine/gateway/grpc_server.py)
 and RoutingClient.
 """
-import grpc
 from google.protobuf.struct_pb2 import Struct
 from google.protobuf.json_format import MessageToDict, ParseDict
 
