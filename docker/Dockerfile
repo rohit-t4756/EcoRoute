@@ -14,6 +14,8 @@ ENV PYTHONUNBUFFERED=1 \
 FROM python-base AS api
 COPY requirements/api.txt requirements/
 RUN pip install -r requirements/api.txt
+COPY services/engine/client ./services/engine/client
+RUN pip install --no-deps ./services/engine/client
 COPY app/__init__.py app/main.py app/models.py ./app/
 # Legacy location: app/main.py still adds routing-engine/integration to sys.path
 # (see the agent note at the top of app/main.py). Drop this line once main.py
@@ -45,6 +47,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements/routing.txt requirements/
 RUN pip install -r requirements/routing.txt
 COPY services/engine ./services/engine
+RUN pip install --no-deps ./services/engine/client
 RUN cmake -S services/engine -B services/engine/build/release -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DECOROUTE_BUILD_BENCHMARKS=OFF \
     && cmake --build services/engine/build/release --parallel 4
