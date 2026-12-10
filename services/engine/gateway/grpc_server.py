@@ -8,6 +8,7 @@ import json
 import logging
 import os
 import signal
+import sys
 import threading
 import time
 from concurrent import futures
@@ -20,7 +21,11 @@ except ImportError:
     redis = None
 
 from engine_client import EngineProcess, EngineError
-from grpc_transport import SERVICE,serialize,deserialize
+try:
+    from ecoroute_engine_client.transport import SERVICE,serialize,deserialize
+except ImportError:  # source tree without the client package installed
+    sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'client'))
+    from ecoroute_engine_client.transport import SERVICE,serialize,deserialize
 from redis_traffic_adapter import RedisTrafficAdapter
 
 LOG=logging.getLogger('routing_gateway')
