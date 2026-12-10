@@ -106,20 +106,13 @@ services:
     depends_on:
       database: {condition: service_healthy}
     volumes:
-      - ./osm_cache:/app/osm_cache
-
+      - redis_data:/data
+  
   frontend:
-    build:
-      context: ./app/frontend
-      dockerfile: Dockerfile
-    ports: ["5173:5173"]
-    environment:
-      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
-      VITE_BACKEND_PROXY: http://api:8000
-      VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
-    depends_on:
-      api: {condition: service_started}
-    restart: unless-stopped
+    build: ./app/frontend
+    container_name: ecoroute_frontend
+    ports:
+      - "5173:5173"
 
 volumes:
   postgres_data:
