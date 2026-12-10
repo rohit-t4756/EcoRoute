@@ -1,4 +1,4 @@
-"""The ML test suite's dependencies are importable (requirements_dev.txt)."""
+"""The ML test suite's dependencies are importable (requirements.txt)."""
 import importlib
 
 import pytest
