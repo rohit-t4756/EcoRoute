@@ -14,8 +14,8 @@ training subpackage does not pull in Redis or the worker.
 from importlib import import_module
 
 _EXPORTS = {
-    "POINTER_KEY": "worker", "BATCH_KEY_PREFIX": "worker", "PUBLISHED_CHANNEL": "worker",
-    "PublishResult": "worker", "publish_snapshot": "worker", "build_feature_matrix": "worker",
+    "POINTER_KEY": "publisher", "BATCH_KEY_PREFIX": "publisher", "PUBLISHED_CHANNEL": "publisher",
+    "PublishResult": "publisher", "publish_snapshot": "publisher", "build_feature_matrix": "worker",
     "MLTrafficBridge": "worker", "run": "worker", "main": "worker",
     "TrafficCongestionPredictor": "inference", "get_predictor": "inference",
     "model_path": "paths", "MODEL_DIR": "paths", "METRICS_PATH": "paths", "DATASET_PATH": "paths",
