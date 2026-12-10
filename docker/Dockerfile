@@ -2,7 +2,7 @@
 # All EcoRoute backend images, one build target per service. Build context is
 # the repository root:  docker build -f docker/Dockerfile --target api .
 # docker-compose.yml selects the target per service. The frontend image is
-# built from app/frontend/Dockerfile.
+# built from services/frontend/Dockerfile.
 
 FROM python:3.11-slim AS python-base
 WORKDIR /app
