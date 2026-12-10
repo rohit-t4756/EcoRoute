@@ -28,10 +28,10 @@ CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
 FROM python-base AS ml
 COPY requirements/ml.txt requirements/
 RUN pip install -r requirements/ml.txt
-COPY app/ml_service.py ./app/ml_service.py
-COPY app/ml/ ./app/ml/
-COPY scripts/ml_pipeline/inference.py ./scripts/ml_pipeline/inference.py
-CMD ["python","-m","app.ml_service"]
+COPY services/ml/pyproject.toml ./services/ml/
+COPY services/ml/ecoroute_ml ./services/ml/ecoroute_ml
+RUN pip install --no-deps ./services/ml
+CMD ["python","-m","ecoroute_ml"]
 
 # --- Map ingest (compose profile "ingest") ---------------------------------
 FROM python-base AS ingest

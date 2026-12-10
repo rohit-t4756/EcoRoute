@@ -28,7 +28,7 @@ def weather():
 
 
 def generate(tmp_path, weather, seed, name="data.csv", samples=2000):
-    fetch = importlib.import_module("fetch_pune_data")
+    fetch = importlib.import_module("ecoroute_ml.training.fetch_pune_data")
     return fetch.generate_pune_traffic_dataset(
         output_path=str(tmp_path / name), samples=samples, seed=seed, weather_df=weather)
 
@@ -42,7 +42,7 @@ def test_dataset_generation_is_seeded(tmp_path, weather):
 
 
 def test_offline_weather_fallback_is_seeded(monkeypatch):
-    fetch = importlib.import_module("fetch_pune_data")
+    fetch = importlib.import_module("ecoroute_ml.training.fetch_pune_data")
     monkeypatch.setattr(fetch.requests, "get", lambda url, timeout: (_ for _ in ()).throw(OSError("offline")))
     now = pd.Timestamp("2026-01-05 12:00", tz="UTC").to_pydatetime()
     a = fetch.fetch_pune_weather(days_back=2, now=now, rng=np.random.default_rng(3))
@@ -51,7 +51,7 @@ def test_offline_weather_fallback_is_seeded(monkeypatch):
 
 
 def test_training_is_deterministic(tmp_path, weather):
-    trainer = importlib.import_module("train_and_export")
+    trainer = importlib.import_module("ecoroute_ml.training.train_and_export")
     df = generate(tmp_path, weather, seed=trainer.SEED)
     first = trainer.train_pune_model(df, seed=trainer.SEED)
     second = trainer.train_pune_model(df, seed=trainer.SEED)
@@ -60,7 +60,7 @@ def test_training_is_deterministic(tmp_path, weather):
 
 
 def test_onnx_matches_xgboost_on_held_out_rows(tmp_path, weather):
-    trainer = importlib.import_module("train_and_export")
+    trainer = importlib.import_module("ecoroute_ml.training.train_and_export")
     df = generate(tmp_path, weather, seed=trainer.SEED)
     result = trainer.train_pune_model(df, seed=trainer.SEED)
     onnx_path = tmp_path / "model.onnx"
@@ -73,7 +73,7 @@ def test_onnx_matches_xgboost_on_held_out_rows(tmp_path, weather):
 
 
 def test_main_writes_held_out_metrics_json(tmp_path, weather):
-    trainer = importlib.import_module("train_and_export")
+    trainer = importlib.import_module("ecoroute_ml.training.train_and_export")
     csv_path = tmp_path / "data.csv"
     generate(tmp_path, weather, seed=trainer.SEED, name="data.csv")
     metrics_path = tmp_path / "metrics.json"
@@ -84,7 +84,7 @@ def test_main_writes_held_out_metrics_json(tmp_path, weather):
     assert metrics["seed"] == trainer.SEED
     assert metrics["split"] == {"method": "random", "test_fraction": 0.2}
     assert metrics["rows"] == {"train": 1600, "test": 400}
-    assert metrics["features"] == list(importlib.import_module("app.ml.feature_contract").FEATURE_ORDER)
+    assert metrics["features"] == list(importlib.import_module("ecoroute_ml.feature_contract").FEATURE_ORDER)
     for key in ("mae", "rmse", "r2"):
         assert isinstance(metrics["held_out"][key], float)
     assert metrics["held_out"]["rmse"] >= metrics["held_out"]["mae"] >= 0.0

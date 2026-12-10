@@ -44,7 +44,7 @@ Note that default ingestion is **Shivaji Nagar, Pune**, not NYC. The synthetic n
 
 1. `services/engine/scripts/prepare_graph.py` reads the teammate PostGIS schema and exports validated, immutable schema-v2 snapshots; when no rows exist it creates an explicitly synthetic demo graph.
 2. `ecoroute_preprocess` prepares a reusable CCH node order. The `routing` container starts a bounded pool of persistent C++ CLI workers behind a **real Protobuf/gRPC gateway**.
-3. `app/ml_service.py` calculates ONNX congestion factors and atomically publishes a complete versioned batch to Redis every 300 seconds (configurable).
+3. The ML worker (`services/ml`, `python -m ecoroute_ml`) calculates ONNX congestion factors and atomically publishes a complete versioned batch to Redis every 300 seconds (configurable).
 4. `redis_traffic_adapter.py` validates edge IDs, graph version, full coverage and factors, then publishes an immutable traffic snapshot to each engine worker. CCH **customizes weights**, not topology.
 5. React sends an exact slider preference to FastAPI `/api/v1/route`. FastAPI asks the routing gRPC gateway; CCH returns up to three distinct real paths (fastest, selected, eco).
 6. Redis stores version-keyed responses. Up to two neighboring preferences are prefetched into the cache asynchronously; the UI always displays at most three unique results.
