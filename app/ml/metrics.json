@@ -1,0 +1,43 @@
+{
+  "dataset": "pune_traffic_data.csv",
+  "features": [
+    "hour",
+    "day_of_week",
+    "is_peak_hour",
+    "road_type",
+    "speed_limit_kmh",
+    "lanes",
+    "is_oneway",
+    "rain_mm",
+    "temperature_2m"
+  ],
+  "held_out": {
+    "mae": 0.07665444910526276,
+    "r2": 0.9776144623756409,
+    "rmse": 0.10011472323923903
+  },
+  "label_source": "hand-written formula in scripts/ml_pipeline/fetch_pune_data.py; not observed traffic (see app/ml/MODEL_CARD.md)",
+  "labels": "synthetic",
+  "model_paths": [
+    "app/ml/traffic_model.onnx"
+  ],
+  "onnx_parity_max_abs_error": 2.86102294921875e-06,
+  "onnx_parity_tolerance": 0.0001,
+  "rows": {
+    "test": 12000,
+    "train": 48000
+  },
+  "seed": 42,
+  "split": {
+    "method": "random",
+    "test_fraction": 0.2
+  },
+  "target": "congestion_multiplier",
+  "versions": {
+    "numpy": "2.5.5",
+    "onnxmltools": "1.16.0",
+    "onnxruntime": "1.32.0",
+    "python": "3.14.10",
+    "xgboost": "3.4.1"
+  }
+}
