@@ -30,7 +30,8 @@ services:
   routing:
     build:
       context: .
-      dockerfile: Dockerfile.routing
+      dockerfile: docker/Dockerfile
+      target: routing
     volumes:
       - routing_data:/data
     environment:
@@ -58,7 +59,8 @@ services:
   api:
     build:
       context: .
-      dockerfile: Dockerfile.api
+      dockerfile: docker/Dockerfile
+      target: api
     ports: ["8000:8000"]
     environment:
       ROUTING_GRPC_TARGET: routing:50051
@@ -81,7 +83,8 @@ services:
   ml_worker:
     build:
       context: .
-      dockerfile: Dockerfile.ml
+      dockerfile: docker/Dockerfile
+      target: ml
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
       REDIS_HOST: redis
@@ -98,7 +101,8 @@ services:
     profiles: ["ingest"]
     build:
       context: .
-      dockerfile: Dockerfile.ingest
+      dockerfile: docker/Dockerfile
+      target: ingest
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
       INGEST_ADDRESS: ${INGEST_ADDRESS:-Shivaji Nagar, Pune, India}
