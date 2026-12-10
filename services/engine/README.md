@@ -59,9 +59,9 @@ there is no YAML parser.
 
 - `scripts/export_snapshot.py`: atomic graph v2 exporter from canonical JSON,
   or optional PostGIS queries in one read-only repeatable-read transaction.
-- `integration/engine_client.py`: standard-library Python client for a persistent
+- `gateway/engine_client.py`: standard-library Python client for a persistent
   C++ worker, request serialization, timeouts and worker cleanup.
-- `integration/fastapi_app.py`: optional FastAPI example exposing
+- `gateway/fastapi_app.py`: optional FastAPI example exposing
   `POST /api/v1/route` and `GET /health`.
 - `service/routing.proto`: proposed contract for future teammate agreement.
   No gRPC server is built or claimed functional.

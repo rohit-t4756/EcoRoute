@@ -1,6 +1,6 @@
 """Traffic snapshot publication (task 3; SRS FR-TRAF-1/2, Change Plan S4.3, S7.3).
 
-Contract (CLAUDE.md, routing-engine/docs/api.md): one hash
+Contract (CLAUDE.md, services/engine/docs/api.md): one hash
 traffic:batch:<version> (edge_id -> multiplier) written in HSET batches
 outside MULTI, EXPIRE, then the traffic:latest pointer LAST, then a Pub/Sub
 event on traffic.published. No legacy edge_weight:* keys.
@@ -131,10 +131,10 @@ def test_bridge_cycle_publishes_without_legacy_keys(redis_log, tmp_path):
 
 
 def test_integration_adapter_reads_a_published_snapshot(redis_log, tmp_path):
-    """Contract check against the consumer (imported read-only from integration/)."""
+    """Contract check against the consumer (imported read-only from services/engine/gateway/)."""
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "routing-engine" / "integration"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services" / "engine" / "gateway"))
     from redis_traffic_adapter import RedisTrafficAdapter
 
     client, _ = redis_log

@@ -1,6 +1,6 @@
 # EcoRoute — integrated evaluation prototype
 
-This self-contained ZIP includes the pinned RoutingKit **source files** under `routing-engine/third_party/RoutingKit/`. No Git submodule checkout is required when running the ZIP directly. The original GitHub integration branch manages RoutingKit as a submodule.
+This self-contained ZIP includes the pinned RoutingKit **source files** under `services/engine/third_party/RoutingKit/`. No Git submodule checkout is required when running the ZIP directly. The original GitHub integration branch manages RoutingKit as a submodule.
 
 This repository combines the team's React/Mapbox frontend, FastAPI backend, ONNX congestion model, PostGIS network, Redis cache, and the independently tested C++17 RoutingKit CCH engine.
 
@@ -42,7 +42,7 @@ Note that default ingestion is **Shivaji Nagar, Pune**, not NYC. The synthetic n
 
 ## How the complete pipeline works
 
-1. `scripts/integration/prepare_graph.py` reads the teammate PostGIS schema and exports validated, immutable schema-v2 snapshots; when no rows exist it creates an explicitly synthetic demo graph.
+1. `services/engine/scripts/prepare_graph.py` reads the teammate PostGIS schema and exports validated, immutable schema-v2 snapshots; when no rows exist it creates an explicitly synthetic demo graph.
 2. `ecoroute_preprocess` prepares a reusable CCH node order. The `routing` container starts a bounded pool of persistent C++ CLI workers behind a **real Protobuf/gRPC gateway**.
 3. `app/ml_service.py` calculates ONNX congestion factors and atomically publishes a complete versioned batch to Redis every 300 seconds (configurable).
 4. `redis_traffic_adapter.py` validates edge IDs, graph version, full coverage and factors, then publishes an immutable traffic snapshot to each engine worker. CCH **customizes weights**, not topology.
@@ -50,7 +50,7 @@ Note that default ingestion is **Shivaji Nagar, Pune**, not NYC. The synthetic n
 6. Redis stores version-keyed responses. Up to two neighboring preferences are prefetched into the cache asynchronously; the UI always displays at most three unique results.
 7. Every C++ result includes physical metrics, GeoJSON geometry and caveats about uncalibrated emissions and missing turn restrictions.
 
-**Transport clarification:** gRPC is currently provided by a Python process holding a pool of persistent C++ workers. It is not a C++-native gRPC server. The actual wire schema is `routing-engine/service/gateway.proto` using `google.protobuf.Struct`; `routing.proto` remains a typed contract proposal.
+**Transport clarification:** gRPC is currently provided by a Python process holding a pool of persistent C++ workers. It is not a C++-native gRPC server. The actual wire schema is `services/engine/service/gateway.proto` using `google.protobuf.Struct`; `routing.proto` remains a typed contract proposal.
 
 ## Verification
 

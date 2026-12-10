@@ -90,11 +90,11 @@ S7.4; ADR docs/adr/0001-two-phase-traffic-swap.md):
    workers stay on the old version, and the next prepare replaces the stale
    staged slot.
 
-The repository's Python coordinator (integration/grpc_server.py) still uses
+The repository's Python coordinator (gateway/grpc_server.py) still uses
 `update`. Switching it to prepare/activate is integration work outside the
 engine.
 
-Use integration/engine_client.py rather than formatting commands in a backend.
+Use gateway/engine_client.py rather than formatting commands in a backend.
 It uses subprocess argument arrays without a shell, serializes requests, parses
 JSON, and terminates timed-out workers before accepting another response.
 Multiple workers can provide process parallelism at a memory cost. A worker
@@ -105,7 +105,7 @@ Optional FastAPI example:
 ```powershell
 $env:ECOROUTE_EXECUTABLE='absolute/path/to/ecoroute_cli.exe'
 $env:ECOROUTE_CONFIG='absolute/path/to/engine.conf'
-python -m uvicorn integration.fastapi_app:app --host 127.0.0.1 --port 8000
+python -m uvicorn gateway.fastapi_app:app --host 127.0.0.1 --port 8000
 ```
 
 Requires FastAPI/Pydantic 2/Uvicorn; these packages were unavailable and the HTTP
@@ -158,10 +158,10 @@ responses only after confirming their returned versions. The C++ engine does
 not connect to Redis. Independent expiring edge_weight:<id> keys cannot
 establish snapshot consistency, and the ML worker no longer writes them.
 
-## Redis traffic snapshot contract (ML worker -> integration adapter)
+## Redis traffic snapshot contract (ML worker -> engine gateway adapter)
 
 Producer: app/ml_service.py (`publish_snapshot`). Consumer:
-integration/redis_traffic_adapter.py, which turns a snapshot into a traffic
+gateway/redis_traffic_adapter.py, which turns a snapshot into a traffic
 directory for `update`/`prepare`. Keys are unchanged; the Pub/Sub event is
 additive.
 

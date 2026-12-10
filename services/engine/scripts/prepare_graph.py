@@ -12,8 +12,8 @@ import subprocess
 import time
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / 'routing-engine' / 'scripts'))
+ENGINE = Path(__file__).resolve().parents[1]  # services/engine
+sys.path.insert(0, str(ENGINE / 'scripts'))
 from export_snapshot import export_snapshot
 
 DATA = Path(os.getenv('ECOROUTE_DATA_DIR', '/data'))
@@ -112,9 +112,9 @@ def main():
     export_snapshot(destination, version, nodes, edges)
     (DATA / 'active_graph.json').write_text(json.dumps({'directory':str(destination), 'graph_version':version,
                                     'source':source, 'node_count':len(nodes), 'edge_count':len(edges)}), encoding='utf-8')
-    profile = ROOT / 'routing-engine' / 'config' / 'vehicle_profiles.example.csv'
+    profile = ENGINE / 'config' / 'vehicle_profiles.example.csv'
     order = DATA / f'cch-order-{version}.txt'
-    executable = ROOT / 'routing-engine' / 'build' / 'release' / 'ecoroute_preprocess'
+    executable = ENGINE / 'build' / 'release' / 'ecoroute_preprocess'
     # Compute nested-dissection only once, not independently for each C++ worker.
     if executable.exists():
         subprocess.run([str(executable), str(destination), str(order)],check=True,timeout=1800)

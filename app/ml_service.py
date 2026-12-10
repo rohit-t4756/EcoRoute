@@ -22,7 +22,7 @@ from app.ml import feature_contract as contract
 
 load_dotenv()
 
-# Redis contract (CLAUDE.md, routing-engine/docs/api.md): one immutable hash
+# Redis contract (CLAUDE.md, services/engine/docs/api.md): one immutable hash
 # per snapshot plus a pointer written last, then a Pub/Sub event.
 POINTER_KEY = "traffic:latest"
 BATCH_KEY_PREFIX = "traffic:batch:"
