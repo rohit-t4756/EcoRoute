@@ -15,7 +15,10 @@ FROM python-base AS api
 COPY requirements/api.txt requirements/
 RUN pip install -r requirements/api.txt
 COPY app/__init__.py app/main.py app/models.py ./app/
-COPY routing-engine/integration/grpc_transport.py ./routing-engine/integration/
+# Legacy location: app/main.py still adds routing-engine/integration to sys.path
+# (see the agent note at the top of app/main.py). Drop this line once main.py
+# imports the engine client package instead.
+COPY services/engine/gateway/grpc_transport.py ./routing-engine/integration/
 EXPOSE 8000
 CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
 
@@ -41,10 +44,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     g++ cmake ninja-build zlib1g-dev libgomp1 libpq5 && rm -rf /var/lib/apt/lists/*
 COPY requirements/routing.txt requirements/
 RUN pip install -r requirements/routing.txt
-COPY routing-engine ./routing-engine
-COPY scripts/integration ./scripts/integration
-RUN cmake -S routing-engine -B routing-engine/build/release -G Ninja \
+COPY services/engine ./services/engine
+RUN cmake -S services/engine -B services/engine/build/release -G Ninja \
       -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DECOROUTE_BUILD_BENCHMARKS=OFF \
-    && cmake --build routing-engine/build/release --parallel 4
+    && cmake --build services/engine/build/release --parallel 4
 EXPOSE 50051
-CMD ["sh","-c","python scripts/integration/prepare_graph.py && python routing-engine/integration/grpc_server.py"]
+CMD ["sh","-c","python services/engine/scripts/prepare_graph.py && python services/engine/gateway/grpc_server.py"]

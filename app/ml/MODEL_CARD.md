@@ -100,4 +100,4 @@ held-out synthetic rows. **They say nothing about real-world accuracy.**
 - SIGTERM/SIGINT finish the current cycle and exit 0.
 - An unreachable Redis exits 1.
 - The Redis snapshot contract (`traffic:batch:<version>`, `traffic:latest`,
-  `traffic.published`) is documented in `routing-engine/docs/api.md`.
+  `traffic.published`) is documented in `services/engine/docs/api.md`.

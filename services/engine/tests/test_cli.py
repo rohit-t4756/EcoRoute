@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 exe, preprocessor, root = map(pathlib.Path, sys.argv[1:])
-sys.path.insert(0, str(root / "integration"))
+sys.path.insert(0, str(root / "gateway"))
 from engine_client import EngineProcess, EngineError
 
 config = root / "config/engine.example.conf"

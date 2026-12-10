@@ -10,7 +10,7 @@ import tempfile
 import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "integration"))
+sys.path.insert(0, str(ROOT / "gateway"))
 from engine_client import EngineProcess
 
 exe, configuration = map(pathlib.Path, sys.argv[1:3])
