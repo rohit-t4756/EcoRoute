@@ -1,29 +1,20 @@
 import os
+import sys
+from pathlib import Path
+
 import numpy as np
 import onnxruntime as ort
 import psycopg2
 
+if __package__ in (None, ""):
+    # Run as a script: make the repository root importable for app.ml.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.ml import feature_contract as contract
+
+
 def map_road_category_to_tier(road_category: str) -> int:
-    """
-    Maps the database road_category directly to the ML model's road_type tier (0, 1, 2).
-    
-    Database ENUM (from database/init.sql):
-      - 'alleyways', 'rural_roads'           --> Tier 0 (Local / Residential)
-      - 'district_roads', 'arterial_roads'   --> Tier 1 (Secondary)
-      - 'express_and_highways'               --> Tier 2 (Primary / Highway)
-    """
-    if not road_category:
-        return 1
-    
-    category = str(road_category).strip().lower()
-    if category in ['alleyways', 'rural_roads', 'local']:
-        return 0
-    elif category in ['district_roads', 'arterial_roads', 'secondary']:
-        return 1
-    elif category in ['express_and_highways', 'highways', 'expressway', 'motorway']:
-        return 2
-    else:
-        return 1
+    """Database road_category -> model road_type tier (app/ml/feature_contract.py)."""
+    return contract.road_tier(road_category)
 
 
 def fetch_edges_from_db():
@@ -53,21 +44,9 @@ def fetch_edges_from_db():
         rows = cur.fetchall()
         for row in rows:
             edge_id, speed_limit, road_category = row
-            tier = map_road_category_to_tier(road_category)
-            
-            # Infer realistic physical attributes based on road category if not explicitly in table
-            speed_val = speed_limit if speed_limit else (30 if tier == 0 else (50 if tier == 1 else 80))
-            lanes = 1 if tier == 0 else (2 if tier == 1 else 3)
-            is_oneway = 1 if tier == 2 else 0
-            
-            edges_data.append({
-                "edge_id": edge_id,
-                "speed_limit_kmh": speed_val,
-                "road_category": road_category,
-                "road_type": tier,
-                "lanes": lanes,
-                "is_oneway": is_oneway
-            })
+            # Tier defaults (assumptions) fill attributes the table lacks.
+            features = contract.edge_features(road_category, speed_limit)
+            edges_data.append({"edge_id": edge_id, "road_category": road_category, **features})
         cur.close()
         conn.close()
         return edges_data
@@ -137,14 +116,13 @@ class TrafficCongestionPredictor:
         speed_limit_kmh: int = 40,
         lanes: int = 2,
         is_oneway: int = 0,
-        temperature_2m: float = 28.0
+        temperature_2m: float = contract.DEFAULT_TEMPERATURE_C
     ) -> float:
         """
         Predicts congestion multiplier for a single set of inputs.
         Supports both 4-feature legacy calls and 9-feature Pune enhanced calls.
         """
-        # Determine Indian peak hour flag
-        is_peak = 1 if (8 <= hour <= 11 or 17 <= hour <= 21) else 0
+        is_peak = contract.is_peak_hour(hour)
         
         if self.num_features == 9:
             input_tensor = np.array([[
@@ -175,14 +153,16 @@ class TrafficCongestionPredictor:
         if input_data.shape[1] == 4 and self.num_features == 9:
             N = input_data.shape[0]
             hours = input_data[:, 0]
-            is_peaks = np.where(((hours >= 8) & (hours <= 11)) | ((hours >= 17) & (hours <= 21)), 1.0, 0.0)
+            is_peaks = np.isin(hours, sorted(contract.PEAK_HOURS)).astype(np.float32)
             road_types = input_data[:, 2]
-            
-            # Default speed limits based on road tier
-            speeds = np.where(road_types == 0, 30.0, np.where(road_types == 1, 50.0, 80.0))
-            lanes = np.where(road_types == 0, 1.0, np.where(road_types == 1, 2.0, 3.0))
-            oneways = np.where(road_types == 2, 1.0, 0.0)
-            temps = np.full(N, 28.0, dtype=np.float32)
+
+            # Tier defaults from the feature contract
+            def tier_default(column):
+                return np.select([road_types == tier for tier in contract.TIER_DEFAULTS],
+                                 [values[column] for values in contract.TIER_DEFAULTS.values()],
+                                 default=contract.TIER_DEFAULTS[contract.DEFAULT_TIER][column])
+            speeds, lanes, oneways = tier_default(0), tier_default(1), tier_default(2)
+            temps = np.full(N, contract.DEFAULT_TEMPERATURE_C, dtype=np.float32)
             
             # Reconstruct 9-column matrix: [hour, day, is_peak, road_type, speed, lanes, oneway, rain, temp]
             input_data = np.column_stack([
@@ -197,8 +177,17 @@ class TrafficCongestionPredictor:
                 temps             # temp
             ]).astype(np.float32)
 
+        # Both trained 4-feature and enhanced 9-feature ONNX artifacts are
+        # supported. The worker always supplies the richer 9-feature input.
+        if input_data.shape[1] == 9 and self.num_features == 4:
+            input_data = input_data[:, [0, 1, 3, 7]]  # hour, day, road tier, precipitation
+        if input_data.shape[1] != self.num_features:
+            raise ValueError(f"Model expects {self.num_features} features, received {input_data.shape[1]}")
         raw_output = self.session.run([self.output_name], {self.input_name: input_data})
-        return raw_output[0].flatten()
+        result = np.asarray(raw_output[0], dtype=float).reshape(-1)
+        if len(result) != len(input_data) or not np.isfinite(result).all():
+            raise ValueError("ONNX predictor returned invalid congestion values")
+        return result
 
 
 _predictor_instance = None
@@ -218,7 +207,7 @@ def predict_congestion(
     speed_limit_kmh: int = 40,
     lanes: int = 2,
     is_oneway: int = 0,
-    temperature_2m: float = 28.0
+    temperature_2m: float = contract.DEFAULT_TEMPERATURE_C
 ) -> float:
     """
     Standard interface function required by the EcoRoute specification.
