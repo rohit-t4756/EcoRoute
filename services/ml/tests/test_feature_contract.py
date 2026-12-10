@@ -1,6 +1,6 @@
 """One feature contract for training and serving (SRS FR-TRAF-4, Change Plan S4.2).
 
-app/ml/feature_contract.py is the single source of road-tier mapping, peak
+ecoroute_ml/feature_contract.py is the single source of road-tier mapping, peak
 hours, feature order and the Asia/Kolkata timezone; the training data
 generator, trainer, inference helper and ML service all use it.
 """
@@ -20,7 +20,7 @@ EXPECTED_ORDER = (
 
 
 def contract():
-    return importlib.import_module("app.ml.feature_contract")
+    return importlib.import_module("ecoroute_ml.feature_contract")
 
 
 def test_timezone_and_feature_order():
@@ -54,7 +54,7 @@ def test_road_tier_mapping(category, tier):
 
 
 def test_inference_helper_uses_the_contract():
-    inference = importlib.import_module("inference")
+    inference = importlib.import_module("ecoroute_ml.inference")
     c = contract()
     for category in ["alleyways", "rural_roads", "district_roads", "arterial_roads",
                      "express_and_highways", None, "other"]:
@@ -62,13 +62,13 @@ def test_inference_helper_uses_the_contract():
 
 
 def test_trainer_uses_contract_feature_order():
-    trainer = importlib.import_module("train_and_export")
+    trainer = importlib.import_module("ecoroute_ml.training.train_and_export")
     assert tuple(trainer.FEATURE_ORDER) == tuple(contract().FEATURE_ORDER)
 
 
 def test_serving_feature_rows_match_the_contract():
     c = contract()
-    service = importlib.import_module("app.ml_service")
+    service = importlib.import_module("ecoroute_ml.worker")
     edges = {7: ("arterial_roads", 50.0), 8: ("district_roads", None)}
     matrix = service.build_feature_matrix([7, 8, 9], edges, UTC_INSTANT, rain_mm=2.0, temperature_2m=25.0)
     expected = [
@@ -81,7 +81,7 @@ def test_serving_feature_rows_match_the_contract():
 
 
 def test_archive_query_requests_ist_and_uses_ist_dates(monkeypatch):
-    fetch = importlib.import_module("fetch_pune_data")
+    fetch = importlib.import_module("ecoroute_ml.training.fetch_pune_data")
     requested = {}
 
     class Response:
@@ -106,7 +106,7 @@ def test_archive_query_requests_ist_and_uses_ist_dates(monkeypatch):
 
 
 def test_offline_weather_fallback_is_ist(monkeypatch):
-    fetch = importlib.import_module("fetch_pune_data")
+    fetch = importlib.import_module("ecoroute_ml.training.fetch_pune_data")
 
     def failing_get(url, timeout):
         raise OSError("offline")

@@ -1,15 +1,15 @@
 # Traffic congestion model card
 
-`app/ml/traffic_model.onnx` predicts a travel-time **congestion multiplier**
-(1.0 = free flow, capped at 5.0) for each road edge. `app/ml_service.py`
-publishes these multipliers to Redis every cycle, and the routing engine
+`ecoroute_ml/model/traffic_model.onnx` predicts a travel-time **congestion multiplier**
+(1.0 = free flow, capped at 5.0) for each road edge. the worker
+(`ecoroute_ml/worker.py`) publishes these multipliers to Redis every cycle, and the routing engine
 multiplies free-flow travel times by them.
 
 ## The training labels are synthetic
 
 The labels were not measured. `congestion_multiplier` in
-`pune_traffic_data.csv` comes from a hand-written formula in
-`scripts/ml_pipeline/fetch_pune_data.py`:
+`data/pune_traffic_data.csv` comes from a hand-written formula in
+`ecoroute_ml/training/fetch_pune_data.py`:
 
 - a base delay by local hour (morning rush 08–11, evening rush 17–21, night
   00–05, other hours), with uniform jitter; Sundays × 0.85;
@@ -28,7 +28,7 @@ the product must present them that way (SRS assumption 2.3, FR-ROUTE-9).
 
 ## Inputs
 
-Nine features in the order fixed by `app/ml/feature_contract.py`:
+Nine features in the order fixed by `ecoroute_ml/feature_contract.py`:
 `hour, day_of_week, is_peak_hour, road_type, speed_limit_kmh, lanes,
 is_oneway, rain_mm, temperature_2m`. Training and serving import that one
 module.
@@ -50,18 +50,18 @@ module.
 
 ## Training and evaluation
 
-`python scripts/ml_pipeline/train_and_export.py` (or `train_and_export.main()`):
+`python -m ecoroute_ml.training.train_and_export` from `services/ml/` (or `train_and_export.main()`):
 
 - seed 42 for data generation, the split and XGBoost; the same seed and
   weather reproduce the dataset exactly;
 - a random 80/20 row split, not split by time;
 - an XGBoost regressor exported to ONNX; the export fails if ONNX and XGBoost
   differ by more than 1e-4 (max abs) on the held-out rows (SRS FR-TRAF-5);
-- writes `app/ml/metrics.json`: held-out MAE/RMSE/R², the parity error,
+- writes `ecoroute_ml/model/metrics.json`: held-out MAE/RMSE/R², the parity error,
   seed, split, row counts, feature order, library versions and
   `"labels": "synthetic"`.
 
-The committed model, `pune_traffic_data.csv` and `app/ml/metrics.json` come
+The committed model, `data/pune_traffic_data.csv` and `ecoroute_ml/model/metrics.json` come
 from one run of `main()` on 2026-12-10 with the current pipeline (IST hours).
 On 48,000 train / 12,000 test rows it measured held-out MAE 0.0767,
 RMSE 0.1001, R² 0.9776 and ONNX parity 2.86e-06; `metrics.json` holds the
@@ -69,6 +69,9 @@ exact values and library versions. The weather is the Open-Meteo archive for
 the 60 days up to the run date (fetched successfully, not the random
 fallback), so a rerun on another date uses different weather and gives
 slightly different numbers.
+That run predates the move to `services/ml/` (2026-12-10), so the file paths
+recorded inside `metrics.json` (`model_paths`, `label_source`) are the old
+`app/ml/` and `scripts/ml_pipeline/` locations; the values are unchanged.
 These numbers show how well the model reproduces the synthetic formula on
 held-out synthetic rows. **They say nothing about real-world accuracy.**
 
@@ -88,13 +91,14 @@ held-out synthetic rows. **They say nothing about real-world accuracy.**
 - There are no event, incident, holiday or school-calendar features.
 - The output is clipped to [1, 5]; values above 5 cannot be represented.
 
-## Service operation (`python -m app.ml_service`)
+## Service operation (`python -m ecoroute_ml`)
 
 | Variable | Default | Meaning |
 |---|---|---|
 | `ML_INTERVAL_SECONDS` | 300 | Wait between cycles; snapshot TTL is max(900, 3 × interval) |
 | `ML_METRICS_PORT` | 9101 | Prometheus `/metrics` port |
 | `ML_LOG_LEVEL` | INFO | JSON log level |
+| `ML_MODEL_PATH` | committed model | ONNX model to serve |
 | `REDIS_HOST`, `REDIS_CONTAINER_PORT`, `DATABASE_URL` | – | Connections |
 
 - SIGTERM/SIGINT finish the current cycle and exit 0.

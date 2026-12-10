@@ -14,17 +14,16 @@ import xgboost as xgb
 from onnxmltools import convert_xgboost
 from onnxconverter_common.data_types import FloatTensorType
 
-if __package__ in (None, ""):
-    # Run as a script: make the repository root importable for app.ml.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from app.ml.feature_contract import FEATURE_ORDER
+from ..feature_contract import FEATURE_ORDER
+from ..paths import DATASET_PATH, METRICS_PATH, MODEL_DIR
 
 SEED = 42
 TEST_FRACTION = 0.20
 TARGET = "congestion_multiplier"
 # SRS FR-TRAF-5: exported ONNX must match XGBoost within this on held-out rows.
 PARITY_TOLERANCE = 1e-4
-DEFAULT_METRICS_PATH = os.path.join("app", "ml", "metrics.json")
+DEFAULT_METRICS_PATH = METRICS_PATH
+DEFAULT_MODEL_PATH = MODEL_DIR / "traffic_model.onnx"
 
 
 @dataclass
@@ -42,12 +41,12 @@ def seed_everything(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
 
-def load_pune_data(csv_path="pune_traffic_data.csv", seed=SEED):
+def load_pune_data(csv_path=DATASET_PATH, seed=SEED):
     """
     Loads the Pune traffic dataset (SYNTHETIC labels). If not found, generates it.
     """
     if not os.path.exists(csv_path):
-        from scripts.ml_pipeline.fetch_pune_data import generate_pune_traffic_dataset
+        from .fetch_pune_data import generate_pune_traffic_dataset
         print(f"{csv_path} not found. Generating fresh Pune traffic data...")
         df = generate_pune_traffic_dataset(output_path=csv_path, seed=seed)
     else:
@@ -61,7 +60,7 @@ def train_pune_model(df, seed=SEED):
     """Train on a seeded random 80/20 split; metrics are on the held-out 20%."""
     print("\n--- Training Pune XGBoost Congestion Model ---")
 
-    # 9 features in the shared contract order (app/ml/feature_contract.py)
+    # 9 features in the shared contract order (ecoroute_ml/feature_contract.py)
     feature_cols = list(FEATURE_ORDER)
     X = df[feature_cols].to_numpy(dtype=np.float32)
     y = df[TARGET].to_numpy(dtype=np.float32)
@@ -109,8 +108,8 @@ def write_metrics(path, result, parity, seed, csv_path, model_paths) -> dict:
     import onnxruntime
     metrics = {
         "labels": "synthetic",
-        "label_source": "hand-written formula in scripts/ml_pipeline/fetch_pune_data.py; "
-                        "not observed traffic (see app/ml/MODEL_CARD.md)",
+        "label_source": "hand-written formula in services/ml/ecoroute_ml/training/fetch_pune_data.py; "
+                        "not observed traffic (see services/ml/MODEL_CARD.md)",
         "dataset": os.path.basename(str(csv_path)),
         "target": TARGET,
         "features": list(FEATURE_ORDER),
@@ -141,10 +140,7 @@ def write_metrics(path, result, parity, seed, csv_path, model_paths) -> dict:
 
 def export_to_onnx(model, num_features=9, output_paths=None):
     if output_paths is None:
-        output_paths = [
-            os.path.join("app", "ml", "traffic_model.onnx"),
-            "traffic_model.onnx"
-        ]
+        output_paths = [DEFAULT_MODEL_PATH]
         
     print(f"\n--- Exporting to ONNX ({num_features} features) ---")
     initial_type = [('float_input', FloatTensorType([None, num_features]))]
@@ -156,12 +152,12 @@ def export_to_onnx(model, num_features=9, output_paths=None):
             f.write(onnx_model.SerializeToString())
         print(f"Successfully serialized and saved ONNX model to {path}")
 
-def main(csv_path="pune_traffic_data.csv", model_paths=None, metrics_path=DEFAULT_METRICS_PATH,
+def main(csv_path=DATASET_PATH, model_paths=None, metrics_path=DEFAULT_METRICS_PATH,
          seed=SEED) -> dict:
     """Load (or generate) data, train, export ONNX, check parity, write metrics.json."""
     seed_everything(seed)
     if model_paths is None:
-        model_paths = [os.path.join("app", "ml", "traffic_model.onnx"), "traffic_model.onnx"]
+        model_paths = [DEFAULT_MODEL_PATH]
     df = load_pune_data(csv_path, seed=seed)
     result = train_pune_model(df, seed=seed)
     export_to_onnx(result.model, num_features=result.X_test.shape[1], output_paths=model_paths)

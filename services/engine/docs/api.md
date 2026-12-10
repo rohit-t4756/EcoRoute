@@ -160,7 +160,7 @@ establish snapshot consistency, and the ML worker no longer writes them.
 
 ## Redis traffic snapshot contract (ML worker -> engine gateway adapter)
 
-Producer: app/ml_service.py (`publish_snapshot`). Consumer:
+Producer: services/ml, `ecoroute_ml.publish_snapshot`. Consumer:
 gateway/redis_traffic_adapter.py, which turns a snapshot into a traffic
 directory for `update`/`prepare`. Keys are unchanged; the Pub/Sub event is
 additive.

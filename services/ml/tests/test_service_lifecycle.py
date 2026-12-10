@@ -10,7 +10,7 @@ from prometheus_client import CollectorRegistry
 
 
 def service():
-    return importlib.import_module("app.ml_service")
+    return importlib.import_module("ecoroute_ml.worker")
 
 
 class FakeBridge:

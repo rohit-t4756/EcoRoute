@@ -12,8 +12,8 @@ from pathlib import Path
 import pytest
 
 
-ROOT = Path(__file__).resolve().parents[2]
-CARD = ROOT / "app" / "ml" / "MODEL_CARD.md"
+SERVICE = Path(__file__).resolve().parents[1]  # services/ml
+CARD = SERVICE / "MODEL_CARD.md"
 
 
 def card_text():
@@ -40,10 +40,8 @@ def test_model_card_has_limitations_and_metrics_pointer():
     assert "asia/kolkata" in text
 
 
-@pytest.mark.parametrize("path", ["scripts/ml_pipeline/fetch_pune_data.py",
-                                  "scripts/ml_pipeline/train_and_export.py",
-                                  "scripts/ml_pipeline/inference.py",
-                                  "app/ml_service.py"])
+@pytest.mark.parametrize("path", sorted(str(p.relative_to(SERVICE))
+                                         for p in (SERVICE / "ecoroute_ml").rglob("*.py")))
 def test_code_does_not_overstate_realism(path):
-    text = (ROOT / path).read_text(encoding="utf-8").lower()
+    text = (SERVICE / path).read_text(encoding="utf-8").lower()
     assert not re.search(r"highly realistic|realistic pune|calibrated pune|realistic micro", text)

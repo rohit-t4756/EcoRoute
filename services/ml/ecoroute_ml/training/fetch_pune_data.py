@@ -8,10 +8,8 @@ import numpy as np
 import pandas as pd
 import requests
 
-if __package__ in (None, ""):
-    # Run as a script: make the repository root importable for app.ml.
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from app.ml import feature_contract as contract
+from .. import feature_contract as contract
+from ..paths import DATASET_PATH
 
 ARCHIVE_ENDPOINT = "https://archive-api.open-meteo.com/v1/archive"
 
@@ -75,10 +73,10 @@ def fetch_pune_weather(days_back=60, now=None, rng=None):
     return weather_df
 
 
-def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=60000, seed=SEED,
+def generate_pune_traffic_dataset(output_path=DATASET_PATH, samples=60000, seed=SEED,
                                   weather_df=None):
     """
-    Generates a SYNTHETIC Pune traffic dataset (see app/ml/MODEL_CARD.md):
+    Generates a SYNTHETIC Pune traffic dataset (see services/ml/MODEL_CARD.md):
       - weather: Open-Meteo archive for Pune (real), or random fallback weather
       - roads: hand-chosen Shivaji Nagar archetypes (tier, speed, lanes, one-way)
         with assumed frequencies
@@ -200,9 +198,8 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
     pune_df = pd.DataFrame(data)
     
     # Save to CSV
-    script_dir = os.path.dirname(os.path.abspath(__file__))
-    project_root = os.path.abspath(os.path.join(script_dir, "..", ".."))
-    out_file = os.path.join(project_root, output_path)
+    out_file = Path(output_path)
+    out_file.parent.mkdir(parents=True, exist_ok=True)
     pune_df.to_csv(out_file, index=False)
     
     print(f"\n3. Successfully generated {len(pune_df)} Pune traffic records!")

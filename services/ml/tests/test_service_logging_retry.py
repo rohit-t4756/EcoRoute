@@ -12,11 +12,11 @@ import pytest
 import requests
 
 
-ROOT = Path(__file__).resolve().parents[2]
+PACKAGE = Path(__file__).resolve().parents[1] / "ecoroute_ml"
 
 
 def service():
-    return importlib.import_module("app.ml_service")
+    return importlib.import_module("ecoroute_ml.worker")
 
 
 class Response:
@@ -47,7 +47,7 @@ def make_bridge(responses, sleeps):
 
 
 def test_no_print_calls_in_service():
-    tree = ast.parse((ROOT / "app" / "ml_service.py").read_text())
+    tree = ast.parse((PACKAGE / "worker.py").read_text())
     prints = [n.lineno for n in ast.walk(tree)
               if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "print"]
     assert prints == []
@@ -84,7 +84,7 @@ def test_weather_retries_with_exponential_backoff():
 def test_weather_gives_up_after_three_attempts_and_logs(caplog):
     sleeps = []
     bridge, calls = make_bridge([requests.Timeout("slow")] * 3 + [OK], sleeps)
-    contract = importlib.import_module("app.ml.feature_contract")
+    contract = importlib.import_module("ecoroute_ml.feature_contract")
     with caplog.at_level(logging.WARNING):
         result = bridge.get_current_weather()
     assert result == (contract.DEFAULT_RAIN_MM, contract.DEFAULT_TEMPERATURE_C)

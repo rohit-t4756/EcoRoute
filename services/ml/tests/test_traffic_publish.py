@@ -18,7 +18,7 @@ PUNE_EDGE_COUNT = 75_996  # edges in the Pune export (Architect's Thoughts D3)
 
 
 def service():
-    return importlib.import_module("app.ml_service")
+    return importlib.import_module("ecoroute_ml.worker")
 
 
 def snapshot(n, version="ml-1-abc"):
@@ -134,7 +134,7 @@ def test_integration_adapter_reads_a_published_snapshot(redis_log, tmp_path):
     """Contract check against the consumer (imported read-only from services/engine/gateway/)."""
     import sys
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "services" / "engine" / "gateway"))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "services" / "engine" / "gateway"))
     from redis_traffic_adapter import RedisTrafficAdapter
 
     client, _ = redis_log

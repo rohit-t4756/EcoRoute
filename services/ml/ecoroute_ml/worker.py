@@ -16,9 +16,10 @@ import numpy as np
 from datetime import datetime, timezone
 from dotenv import load_dotenv
 from prometheus_client import REGISTRY, Counter, Gauge, Histogram, start_http_server
-from scripts.ml_pipeline.inference import get_predictor
+from .inference import get_predictor
 from sqlalchemy import create_engine, text
-from app.ml import feature_contract as contract
+from . import feature_contract as contract
+from .paths import model_path
 
 load_dotenv()
 
@@ -131,7 +132,7 @@ class MLTrafficBridge:
         self.r = redis_client
 
         if predictor is _DEFAULT:
-            predictor = get_predictor(os.path.join("app", "ml", "traffic_model.onnx"))
+            predictor = get_predictor(str(model_path()))
         self.predictor = predictor
 
         if db_engine is _DEFAULT:
