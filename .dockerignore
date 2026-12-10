@@ -1,0 +1,14 @@
+.git/
+**/.git/
+**/__pycache__/
+**/build/
+**/node_modules/
+**/.venv/
+**/.vscode/
+**/.pytest_cache/
+.env
+.env.*
+!.env.example
+*.pbf
+*.pyc
+osm_cache/

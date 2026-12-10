@@ -1,63 +1,98 @@
 import os
-import requests
-import pandas as pd
-import numpy as np
+import sys
 from datetime import datetime, timedelta
+from pathlib import Path
+from urllib.parse import urlencode
 
-def fetch_pune_weather(days_back=60):
+import numpy as np
+import pandas as pd
+import requests
+
+if __package__ in (None, ""):
+    # Run as a script: make the repository root importable for app.ml.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from app.ml import feature_contract as contract
+
+ARCHIVE_ENDPOINT = "https://archive-api.open-meteo.com/v1/archive"
+
+# Default seed for every random draw in dataset generation.
+SEED = 42
+
+
+def archive_url(start_date: str, end_date: str) -> str:
+    """Open-Meteo archive query. timezone= makes the returned hourly timestamps
+    Asia/Kolkata local time; without it they are GMT."""
+    params = {
+        "latitude": contract.PUNE_LATITUDE,
+        "longitude": contract.PUNE_LONGITUDE,
+        "start_date": start_date,
+        "end_date": end_date,
+        "hourly": "temperature_2m,precipitation",
+        "timezone": contract.TIMEZONE_NAME,
+    }
+    return ARCHIVE_ENDPOINT + "?" + urlencode(params, safe=",/")
+
+
+def fetch_pune_weather(days_back=60, now=None, rng=None):
     """
-    Fetches real historical hourly weather for Pune, India from Open-Meteo API.
-    Coordinates: 18.5204 N, 73.8567 E
+    Fetches historical hourly weather for Pune, India from the Open-Meteo archive.
+    Returned timestamps are timezone-aware Asia/Kolkata. `now` (aware) defaults
+    to the current time; the date range uses the IST calendar date. `rng`
+    (numpy Generator, default seeded with SEED) drives the offline fallback.
     """
+    rng = rng if rng is not None else np.random.default_rng(SEED)
     print(f"1. Fetching past {days_back} days of real weather for Pune, India from Open-Meteo...")
-    
-    end_date = datetime.now().strftime('%Y-%m-%d')
-    start_date = (datetime.now() - timedelta(days=days_back)).strftime('%Y-%m-%d')
-    
-    lat, lon = 18.5204, 73.8567  # Pune, Maharashtra, India
-    
-    url = (
-        f"https://archive-api.open-meteo.com/v1/archive?"
-        f"latitude={lat}&longitude={lon}&start_date={start_date}&end_date={end_date}"
-        f"&hourly=temperature_2m,precipitation"
-    )
-    
+
+    local_now = contract.local_time(now or datetime.now(contract.TIMEZONE))
+    end_date = local_now.date()
+    start_date = end_date - timedelta(days=days_back)
+    url = archive_url(start_date.isoformat(), end_date.isoformat())
+
     try:
         res = requests.get(url, timeout=15)
         if res.status_code == 200:
             data = res.json()["hourly"]
             weather_df = pd.DataFrame({
-                "time": pd.to_datetime(data["time"]),
+                "time": pd.to_datetime(data["time"]).tz_localize(contract.TIMEZONE),
                 "temperature_2m": data["temperature_2m"],
                 "rain_mm": data["precipitation"]
             })
             print(f"   Successfully fetched {len(weather_df)} hourly weather records for Pune.")
             return weather_df
         else:
-            print(f"   Failed to fetch live Open-Meteo weather (Status: {res.status_code}). Using historical profile.")
+            print(f"   Failed to fetch live Open-Meteo weather (Status: {res.status_code}). Using random fallback weather (not observed).")
     except Exception as e:
-        print(f"   Network notice: {e}. Using calibrated Pune weather distribution.")
+        print(f"   Network notice: {e}. Using random fallback weather (not observed).")
     
-    # Fallback to realistic Pune weather distribution (60 days * 24 hours)
-    date_rng = pd.date_range(end=datetime.now(), periods=days_back * 24, freq='h')
+    # Offline fallback: RANDOM weather (uniform 20-35 C, a fixed rain mix), not
+    # observed and not calibrated. Seeded via rng. (days_back * 24 hours)
+    date_rng = pd.date_range(end=pd.Timestamp(local_now).floor("h"), periods=days_back * 24, freq='h')
     weather_df = pd.DataFrame({
         "time": date_rng,
-        "temperature_2m": np.random.uniform(20.0, 35.0, size=len(date_rng)),
-        "rain_mm": np.random.choice([0.0, 0.0, 0.0, 1.5, 4.0, 12.0], size=len(date_rng), p=[0.7, 0.15, 0.05, 0.05, 0.03, 0.02])
+        "temperature_2m": rng.uniform(20.0, 35.0, size=len(date_rng)),
+        "rain_mm": rng.choice([0.0, 0.0, 0.0, 1.5, 4.0, 12.0], size=len(date_rng), p=[0.7, 0.15, 0.05, 0.05, 0.03, 0.02])
     })
     return weather_df
 
 
-def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=60000):
+def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=60000, seed=SEED,
+                                  weather_df=None):
     """
-    Generates a localized, highly realistic Pune traffic dataset based on:
-      - Real Open-Meteo Pune weather (rain, temp)
-      - Shivaji Nagar Pune road infrastructure (lanes, speed limits in km/h, one-way)
-      - Indian urban traffic physics (morning/evening rush hour, bottleneck lane friction, monsoon rain slowdown)
+    Generates a SYNTHETIC Pune traffic dataset (see app/ml/MODEL_CARD.md):
+      - weather: Open-Meteo archive for Pune (real), or random fallback weather
+      - roads: hand-chosen Shivaji Nagar archetypes (tier, speed, lanes, one-way)
+        with assumed frequencies
+      - labels: congestion_multiplier from a hand-written formula (rush-hour
+        base delay, lane and one-way factors, rain factor, +/-8% noise),
+        NOT observed traffic
     """
     print("\n2. Building Pune Urban Traffic Dataset...")
-    
-    weather_df = fetch_pune_weather(days_back=60)
+
+    # One seeded Generator drives every draw, so the same seed and weather
+    # give the same dataset. Pass weather_df to avoid the network entirely.
+    rng = np.random.default_rng(seed)
+    if weather_df is None:
+        weather_df = fetch_pune_weather(days_back=60, rng=rng)
     
     # Representative road archetypes for Shivaji Nagar, Pune
     # Archetype: (road_type_tier, speed_limit_kmh, lanes, is_oneway, weight)
@@ -77,10 +112,10 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
     ]
     
     # Sample from weather timestamps
-    weather_sample = weather_df.sample(n=samples, replace=True, random_state=42).reset_index(drop=True)
+    weather_sample = weather_df.sample(n=samples, replace=True, random_state=rng).reset_index(drop=True)
     
     data = []
-    archetype_indices = np.random.choice(
+    archetype_indices = rng.choice(
         len(road_archetypes), 
         size=samples, 
         p=[arch[4] for arch in road_archetypes]
@@ -99,17 +134,17 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
         
         # Indian Traffic Dynamics:
         # Peak hours: 8:30-11:30 AM (hours 8, 9, 10, 11) and 5:30-9:30 PM (hours 17, 18, 19, 20, 21)
-        is_peak = 1 if (8 <= hour <= 11 or 17 <= hour <= 21) else 0
+        is_peak = contract.is_peak_hour(hour)
         
         # Base congestion demand by time
         if hour in [8, 9, 10, 11]:  # Morning rush
-            base_delay = 1.6 + 0.3 * np.random.uniform(0.8, 1.2)
+            base_delay = 1.6 + 0.3 * rng.uniform(0.8, 1.2)
         elif hour in [17, 18, 19, 20, 21]:  # Evening rush (typically heavier in Pune)
-            base_delay = 1.8 + 0.4 * np.random.uniform(0.8, 1.3)
+            base_delay = 1.8 + 0.4 * rng.uniform(0.8, 1.3)
         elif 0 <= hour <= 5:  # Late night / early morning
-            base_delay = 1.0 + 0.05 * np.random.uniform(0.0, 1.0)
+            base_delay = 1.0 + 0.05 * rng.uniform(0.0, 1.0)
         else:  # Normal daytime
-            base_delay = 1.25 + 0.15 * np.random.uniform(0.8, 1.1)
+            base_delay = 1.25 + 0.15 * rng.uniform(0.8, 1.1)
             
         # Weekend adjustment (Sundays slightly lower morning rush, evening still active)
         if day == 6:  # Sunday
@@ -139,8 +174,8 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
         # Compute total Congestion Multiplier (c)
         c = base_delay * lane_factor * oneway_factor * rain_factor
         
-        # Add realistic micro-variance noise (+/- 8%)
-        c *= np.random.uniform(0.92, 1.08)
+        # Multiplicative noise, uniform +/- 8%
+        c *= rng.uniform(0.92, 1.08)
         
         # Bound between 1.0 (free flow) and 5.0 (complete gridlock)
         c = float(np.clip(c, 1.0, 5.0))
@@ -178,4 +213,4 @@ def generate_pune_traffic_dataset(output_path="pune_traffic_data.csv", samples=6
 
 
 if __name__ == "__main__":
-    generate_pune_traffic_dataset()
+    generate_pune_traffic_dataset(seed=SEED)
