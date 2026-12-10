@@ -1,5 +1,5 @@
 # Offline training/export only (scripts/ml_pipeline). Not installed in the ML worker image.
--r requirements-ml.txt
+-r ml.txt
 pandas>=2.2,<4
 scikit-learn>=1.4,<2
 xgboost>=2.0,<4

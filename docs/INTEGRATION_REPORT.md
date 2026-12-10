@@ -17,7 +17,7 @@
 | API teammate | `app/main.py`, `app/models.py` | Replace fake route with true gRPC routing, exact preference, all four vehicle profiles, structured errors, Redis version-keyed route cache, bounded two-neighbor cache prefetch. |
 | Frontend teammate | `app/frontend/src/App.jsx`, `vite.config.js`, `App.css` | Interpret real `routes` array and recommended ID; draw fastest, selected and lowest-emission paths, show physical metrics/errors; slider queries exact preference; click or geocoder endpoints; proxy API for other PCs. |
 | PostGIS ingest teammate | `scripts/database/ingest_map.py` | Remove embedded DB credential; preserve OSM road categories, road surface and mph/kmh speed conversions; allow environment-selectable ingestion area. |
-| Deployment | `docker-compose.yml`, `Dockerfile.routing`, `Dockerfile.api`, `Dockerfile.ml`, `Dockerfile.ingest`, requirements subsets, `.env.example`, `.dockerignore` | Standalone working service boundary, pinned RoutingKit compilation in Docker, health checks and reproducible configuration. |
+| Deployment | `docker-compose.yml`, `docker/Dockerfile` (targets routing, api, ml, ingest), per-service `requirements/*.txt`, `.env.example`, `.dockerignore` | Standalone working service boundary, pinned RoutingKit compilation in Docker, health checks and reproducible configuration. |
 | Cleanup | `.ingest_temp.py` removed; `.gitignore` no longer ignores all tests | Temporary ingestion hack removed; integration tests can be versioned. |
 
 ## Verified in the available Linux container

@@ -18,7 +18,7 @@ def redis_log(monkeypatch):
     """A fakeredis client plus the server-side command log, in wire order.
 
     Wraps fakeredis' command dispatch (test-only; fakeredis is pinned in
-    requirements_dev.txt) so pipelined and MULTI/EXEC commands are visible.
+    requirements/dev.txt) so pipelined and MULTI/EXEC commands are visible.
     """
     import fakeredis
     from fakeredis._socket._base import BaseFakeSocket
