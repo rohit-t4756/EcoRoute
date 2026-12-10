@@ -2,6 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
+@import 'mapbox-gl/dist/mapbox-gl.css';
 
 /* Slider */
 .urgency-slider {
