@@ -4,10 +4,29 @@ This self-contained ZIP includes the pinned RoutingKit **source files** under `s
 
 This repository combines the team's React/Mapbox frontend, FastAPI backend, ONNX congestion model, PostGIS network, Redis cache, and the independently tested C++17 RoutingKit CCH engine.
 
+## Repository layout
+
+The engine, the ML worker and the frontend are self-contained modules under `services/`, each
+with its own README, tests and interface. The backend, database and integration code stay
+at the top level.
+
+| Path | What | Interface |
+|---|---|---|
+| `services/engine/` | C++17 CCH routing engine, its Python gRPC gateway (`gateway/`), graph preparation (`scripts/prepare_graph.py`) | Python package `ecoroute_engine_client` (`services/engine/client`): `RoutingClient.route()/health()`; wire and CLI contracts in `services/engine/docs/api.md` |
+| `services/ml/` | Congestion model, traffic worker, offline training (`ecoroute_ml`) | Redis snapshot contract (`traffic:latest`, `traffic:batch:<version>`, `traffic.published`); `python -m ecoroute_ml`; see `services/ml/README.md` |
+| `services/frontend/` | React + Vite + Mapbox web app | `VITE_API_URL` / `VITE_MAPBOX_TOKEN`; the HTTP contract lives in `src/api/routeApi.js` only |
+| `app/` | FastAPI API gateway (`main.py`, `models.py`) | `POST /api/v1/route`, `GET /health`, `GET /db-status` |
+| `database/`, `scripts/database/` | PostGIS schema, OSM ingest | `nodes` / `edges` tables |
+| `docker/Dockerfile`, `docker-compose.yml`, `requirements/` | One build target per service | |
+
+Tests: `pytest` (repository, engine client and ML suites, set in `pytest.ini`),
+`ctest --test-dir services/engine/build/<preset>` for the engine, and `npm test` in
+`services/frontend`.
+
 ## Quick start (Docker Desktop)
 
 1. Install Docker Desktop with the Linux container engine and Docker Compose v2.
-2. Copy `.env.example` to `.env`. A working Mapbox public token is required to display the map; the frontend also retains the team's earlier public demo token as a fallback.
+2. Copy `.env.example` to `.env`. A Mapbox public token (`VITE_MAPBOX_TOKEN`) is required to display the map; there is no token in the source. Until docker-compose.yml passes it to the frontend (see the note at its top), put it in `services/frontend/.env` instead.
 3. From the repository root:
 
    ```bash

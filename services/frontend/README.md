@@ -21,7 +21,7 @@ highest = fastest; `geometry` is a GeoJSON LineString).
 Current expectation (what the UI was written against):
 
 ```
-POST {VITE_API_BASE_URL}/api/v1/route
+POST {VITE_API_URL}/api/v1/route
   { start_lon, start_lat, end_lon, end_lat, vehicle_type: "ice"|"hev"|"ev", optimise_for: "balanced" }
 200
   { "route": [ { "<value>": <LineString> }, ... ] }
@@ -36,7 +36,7 @@ Copy `.env.example` to `.env` in this folder:
 | Variable | Default | Meaning |
 |---|---|---|
 | `VITE_MAPBOX_TOKEN` | none (the map won't load) | Mapbox public token |
-| `VITE_API_BASE_URL` | `http://localhost:8000` | API base URL as the browser sees it |
+| `VITE_API_URL` | `http://localhost:8000` | API base URL as the browser sees it |
 
 The Docker image copies this folder, `.env` included, and runs the Vite dev
 server on port 5173.

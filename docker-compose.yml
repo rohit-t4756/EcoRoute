@@ -1,3 +1,17 @@
+# --- agent: required changes after the services/ restructure (branch refactor/modular-services) ---
+# Only this comment was added; nothing below it was changed.
+# 1. frontend: `build: ./app/frontend` -> `build: ./services/frontend`
+#    app/frontend/ no longer exists, so building the frontend fails until this is changed.
+# 2. frontend: the map needs a Mapbox token, which is no longer in the source code.
+#    Either pass it from the root .env (both names are already in .env.example):
+#        environment:
+#          VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN}
+#          VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+#    or create services/frontend/.env (see services/frontend/.env.example).
+# 3. Optional, ml_worker: ML_MODEL_PATH serves an ONNX model other than the committed one.
+# routing, api, ml_worker and map_ingest need no change: their docker/Dockerfile targets
+# already use the new paths.
+# --- end agent ---
 services:
   database:
     image: postgis/postgis:15-3.3
