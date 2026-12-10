@@ -1,3 +1,21 @@
+# --- agent: required changes after the services/ restructure (branch refactor/modular-services) ---
+# Only this comment was added; nothing below it was changed.
+# The engine transport moved: routing-engine/integration/grpc_transport.py is now the
+# package ecoroute_engine_client (services/engine/client, README there).
+# 1. Replace
+#        import sys
+#        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'routing-engine' / 'integration'))
+#        from grpc_transport import call
+#    with
+#        from ecoroute_engine_client.transport import call
+#    or, better, the typed client, which raises instead of returning {'error': ...}:
+#        from ecoroute_engine_client import RoutingClient, RoutingError, RoutingUnavailable
+# 2. Local runs: pip install -e services/engine/client (the api Docker image already installs it).
+# 3. Then delete the docker/Dockerfile line that copies grpc_transport.py to
+#    routing-engine/integration/, and the alias services/engine/gateway/grpc_transport.py.
+# Until step 1, running from a source checkout (uvicorn app.main:app) fails with
+# ModuleNotFoundError: grpc_transport. The api Docker image still works.
+# --- end agent ---
 """Existing FastAPI gateway integrated with the CCH gRPC routing service.
 
 Redis is an optional shared, traffic-versioned cache; failure never invents a route.

@@ -1,4 +1,4 @@
-# Offline training/export only (scripts/ml_pipeline). Not installed in the ML worker image.
+# Offline training/export only (ecoroute_ml.training). Not installed in the ML worker image.
 -r ml.txt
 pandas>=2.2,<4
 scikit-learn>=1.4,<2
