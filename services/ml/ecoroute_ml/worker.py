@@ -1,34 +1,38 @@
-import redis
-import os
-import time
+"""The traffic worker: predict a congestion multiplier for every edge and
+publish one Redis snapshot per cycle (python -m ecoroute_ml).
+
+The output contract lives in publisher.py; logging and metrics in
+observability.py. Names from both are re-exported here for callers and tests.
+"""
 import csv
 import json
 import logging
 import math
+import os
 import signal
 import sys
 import threading
+import time
 import uuid
-from dataclasses import dataclass
-from pathlib import Path
-import requests
-import numpy as np
 from datetime import datetime, timezone
+from pathlib import Path
+
+import numpy as np
+import redis
+import requests
 from dotenv import load_dotenv
-from prometheus_client import REGISTRY, Counter, Gauge, Histogram, start_http_server
-from .inference import get_predictor
+from prometheus_client import REGISTRY, start_http_server
 from sqlalchemy import create_engine, text
+
 from . import feature_contract as contract
+from .inference import get_predictor
+from .observability import JsonFormatter, ServiceMetrics, configure_logging, log_event  # noqa: F401
 from .paths import model_path
+from .publisher import (BATCH_KEY_PREFIX, HSET_BATCH_SIZE, POINTER_KEY,  # noqa: F401
+                        PUBLISHED_CHANNEL, PublishResult, publish_snapshot)
 
 load_dotenv()
 
-# Redis contract (CLAUDE.md, services/engine/docs/api.md): one immutable hash
-# per snapshot plus a pointer written last, then a Pub/Sub event.
-POINTER_KEY = "traffic:latest"
-BATCH_KEY_PREFIX = "traffic:batch:"
-PUBLISHED_CHANNEL = "traffic.published"
-HSET_BATCH_SIZE = 2000
 ACTIVE_GRAPH_PATH = Path("/data/active_graph.json")
 
 _DEFAULT = object()  # "construct from environment" marker for MLTrafficBridge
@@ -44,44 +48,6 @@ DEFAULT_METRICS_PORT = 9101
 logger = logging.getLogger("ecoroute.ml")
 
 
-class JsonFormatter(logging.Formatter):
-    """One JSON object per line: ts, level, logger, event, message and fields."""
-
-    def format(self, record):
-        entry = {
-            "ts": datetime.fromtimestamp(record.created, timezone.utc).isoformat(timespec="milliseconds"),
-            "level": record.levelname,
-            "logger": record.name,
-            "event": getattr(record, "event", None) or record.getMessage(),
-        }
-        message = record.getMessage()
-        if message != entry["event"]:
-            entry["message"] = message
-        entry.update(getattr(record, "fields", None) or {})
-        if record.exc_info:
-            entry["exception"] = self.formatException(record.exc_info)
-        return json.dumps(entry, default=str)
-
-
-def log_event(log, level, event, **fields):
-    """Log a structured event; fields become top-level JSON keys."""
-    log.log(level, event, extra={"event": event, "fields": fields})
-
-
-def configure_logging(level=None):
-    handler = logging.StreamHandler(sys.stdout)
-    handler.setFormatter(JsonFormatter())
-    root = logging.getLogger()
-    root.handlers[:] = [handler]
-    root.setLevel(level or os.getenv("ML_LOG_LEVEL", "INFO"))
-
-
-@dataclass(frozen=True)
-class PublishResult:
-    version: str
-    edges: int
-
-
 def build_feature_matrix(edge_ids, edge_attributes, instant, rain_mm, temperature_2m):
     """Model input rows for edge_ids via the shared feature contract.
 
@@ -91,31 +57,6 @@ def build_feature_matrix(edge_ids, edge_attributes, instant, rain_mm, temperatur
     """
     edges = [contract.edge_features(*edge_attributes.get(edge_id, (None, None))) for edge_id in edge_ids]
     return np.array(contract.feature_rows(instant, edges, rain_mm, temperature_2m), dtype=np.float64)
-
-
-def publish_snapshot(client, values, metadata, ttl, batch_size=HSET_BATCH_SIZE) -> int:
-    """Publish one traffic snapshot; returns the number of Pub/Sub receivers.
-
-    1. HSET traffic:batch:<version> in batches and EXPIRE it, pipelined without
-       MULTI, so Redis is never blocked by one large transaction. Readers do not
-       look at the hash until the pointer names it.
-    2. SET traffic:latest last, only after the whole hash is written.
-    3. PUBLISH traffic.published with the same metadata JSON.
-    A failure before step 2 leaves the previous pointer in place; the partial
-    hash is unreferenced and expires.
-    """
-    if not values:
-        raise ValueError("Refusing to publish an empty traffic snapshot")
-    key = BATCH_KEY_PREFIX + metadata["traffic_version"]
-    items = list(values.items())
-    with client.pipeline(transaction=False) as pipe:
-        for start in range(0, len(items), batch_size):
-            pipe.hset(key, mapping=dict(items[start:start + batch_size]))
-        pipe.expire(key, ttl)
-        pipe.execute()
-    payload = json.dumps(metadata, separators=(",", ":"))
-    client.set(POINTER_KEY, payload, ex=ttl)
-    return client.publish(PUBLISHED_CHANNEL, payload)
 
 
 class MLTrafficBridge:
@@ -283,35 +224,6 @@ class MLTrafficBridge:
             return None
         log_event(logger, logging.INFO, "cycle_start", edges=len(all_edges))
         return self.update_edge_weights(all_edges)
-
-
-class ServiceMetrics:
-    """Prometheus metrics for the worker (Change Plan S2.2: cycle duration,
-    edges published, last success timestamp)."""
-
-    def __init__(self, registry=None):
-        registry = registry if registry is not None else REGISTRY
-        self.cycles = Counter("ml_traffic_cycles", "Traffic cycles by outcome (success, skipped, failure).",
-                              ["outcome"], registry=registry)
-        self.duration = Histogram("ml_traffic_cycle_duration_seconds", "Wall time of one traffic cycle.",
-                                  buckets=(0.5, 1, 2.5, 5, 10, 30, 60, 120, 300), registry=registry)
-        self.edges = Gauge("ml_traffic_edges_published", "Edges in the last published snapshot.",
-                           registry=registry)
-        self.last_success = Gauge("ml_traffic_last_success_timestamp_seconds",
-                                  "Unix time of the last successful publication.", registry=registry)
-        self.weather_failures = Counter("ml_weather_fetch_failures",
-                                        "Weather fetches that fell back to defaults after retries.",
-                                        registry=registry)
-
-    def cycle(self, outcome, duration_seconds, result=None):
-        self.cycles.labels(outcome=outcome).inc()
-        self.duration.observe(duration_seconds)
-        if result is not None:
-            self.edges.set(result.edges)
-            self.last_success.set(time.time())
-
-    def weather_failure(self):
-        self.weather_failures.inc()
 
 
 def run(bridge, stop_event, interval_seconds, metrics=None):

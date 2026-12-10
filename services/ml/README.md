@@ -8,7 +8,9 @@ training labels are synthetic** (see [MODEL_CARD.md](MODEL_CARD.md)).
 services/ml/
 ├── ecoroute_ml/            the package (pip install ./services/ml)
 │   ├── __init__.py         public names (lazy; importing stays light)
-│   ├── worker.py           MLTrafficBridge, publish_snapshot, run(), main()
+│   ├── publisher.py        the Redis snapshot contract: keys, publish_snapshot()
+│   ├── worker.py           MLTrafficBridge, run(), main()
+│   ├── observability.py    JSON logging, Prometheus metrics
 │   ├── inference.py        TrafficCongestionPredictor (ONNX Runtime)
 │   ├── feature_contract.py the 9 model features, shared by training and serving
 │   ├── paths.py            model / metrics / dataset locations
