@@ -1,0 +1,9 @@
+1. How does C++ engine hold the nodes and edges? Does it hold them all in memory? If yeah then that must need so much memory. If not then does it actually query the postgress database for it? that must be so much delay for nodes and edges based on the query.
+
+2. Even if we put up multiple instances of C++ engine and tell each one of them to only respond to queries withing x,y bounding box of geography, that seems like the only solution to all of this and even then that is so much hardware. How must google maps handle this?
+
+3. For C++ routing, i think it works something like a A*. From the amount that I know about A* it needs heuristic values that point it towards the destination. Right now we are only giving the C++ algorithm the cf values, where is it getting the heuristic values per query from? Cz the heuristics must change per query no? That is possibly one of the biggest confusion I have about the project.
+
+4. The ML daemon seems like it should incorporate more factors and have more models \(Like instagram or tiktok have in their algorithm\)affect the cf values intead of the current XGBoost and whatever else it is right now. But I don't know what actually affects road network routes' eco-friendliness and how much it affects it. We have some papers but they're too old. Should we go back to research on how to accurately calculate the cf values in the ML daemon?
+
+5. The ML model's output can be better tailored by giving it the vehicle characteristics obtained from the user opting for better customisability. So we should also inplement vehicle profiles per user. But we can do that later, if we do change and retrain a model right now then we can have those features hold static values for now until we implement vehicle profiles later on.
