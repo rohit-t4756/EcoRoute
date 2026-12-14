@@ -11,7 +11,7 @@ import ControlPanel from './components/ControlPanel.jsx';
 import AnalyticsCard from './components/AnalyticsCard.jsx';
 
 // Placeholder until the backend returns per-route savings.
-const NO_ANALYTICS = { co2: 0, fuel: 0, money: '0.00' };
+const NO_ANALYTICS = { co2: 0, fuel: 0, minutesAdded: 0 };
 
 const inputKey = (origin, destination, vehicle) => JSON.stringify([origin, destination, vehicle]);
 
