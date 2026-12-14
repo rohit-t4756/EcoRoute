@@ -60,6 +60,45 @@ The raw sourced values are stored and the rest is derived in code:
 
 Boundary: fuels are tank-to-wheel (combustion CO2 only). Electricity is plug-to-wheel (charging losses included) × the grid factor. The plan's "fuel mass × carbon fraction" route needs a density and carbon-fraction source that isn't available yet. The IPCC 2006 tables couldn't be downloaded here, so CO2 per MJ is used instead.
 
+## Real traces (`ecoroute_energy.traces`, Phase 4)
+
+```
+python scripts/data/fetch_ved.py                                  # VED -> data/ved (sha256 manifest)
+python scripts/data/fetch_osm_bbox.py --bbox S,W,N,E --margin 0.01 --out data/osm/ved_extent.osm
+python -m ecoroute_graph build --osm data/osm/ved_extent.osm --dem-cache data/dem-cache --out data/graphs/ved_extent
+python -m ecoroute_energy.traces convert --ved data/ved --out data/ved/parquet
+python -m ecoroute_energy.traces build --ved data/ved --parquet data/ved/parquet --graph data/graphs/ved_extent \
+    --holdout services/ml/ecoroute_energy/data/ved_holdout.json --weather-cache data/weather --out data/ved/traversals
+```
+
+The VED area is set by where the dataset was recorded. It's a validation region, not a product scope.
+
+- **Reader (`ved.py`):**
+  - Trips are resampled to 1 Hz and split at gaps over 5 s.
+  - Local `DayNum` is converted to UTC, with the timezone found from the coordinates.
+  - **Measured energy** follows the VED paper's Algorithm 1. Where the vehicle reports `Fuel Rate` that's used; otherwise MAF × fuel-trim correction ÷ AFR 14.08; otherwise MAF estimated from absolute load. Each second records which source it used.
+  - Fuel mass is converted to energy with E10 properties blended from 40 CFR 600 values: 0.749 kg/L and 41.3 MJ/kg.
+  - Battery power is −V·I, because VED's current is positive when charging.
+- **Matching (`matching.py`):** a Newson–Krumm HMM/Viterbi. It scores distance to the edge and heading against the edge direction (so two-way roads resolve to the right directed edge), and route distance (bounded Dijkstra) against the distance the vehicle's speed says it drove between the fixes, falling back to straight-line distance without speed. An impossible step breaks the chain. Paths between sparse fixes (VED GPS is about every 5 s) are rebuilt edge by edge.
+- **Traversals (`traversals.py`):** route position = speedometer distance × a fitted scale (clipped to 0.9–1.1) + an offset. The offset comes from fix residuals, median-smoothed over 5 fixes and interpolated over distance driven. One jittery or stale fix therefore can't create a speed spike, and the position can't move while the car is stopped.
+  - Only edges entered and left inside a chain count.
+  - Edges overlapping a fix interval where route and driven distance disagree by more than max(50 m, 50 %) are dropped as likely mismatches.
+  - `odo_ratio` (matched length ÷ driven distance) is kept so training can filter further.
+  - Splitting conserves time, distance and energy exactly.
+  - Each row has the edge, entry and exit time (UTC), duration, lengths, measured fuel MJ and battery kWh (NaN unless the signal covers the whole traversal), the fuel source, OAT/AC/heater, and the 1 Hz speed slice.
+  - `build` adds the powertrain, local month, hour of week, edge midpoint, holdout `split` and hourly weather.
+- **Holdout (`holdout.py`, `data/ved_holdout.json`, created before any matching):**
+  - ~20 % of vehicles, stratified by powertrain: 53 ICE, 19 HEV, 5 PHEV, 1 EV;
+  - two months: 2018-07 and 2018-11;
+  - 26 of 132 one-km cells, assigned by edge midpoint.
+  - The manifest is fixed: the CLI refuses to overwrite it. `assert_no_leakage` raises if a training frame contains a held-out row.
+- **Weather (`weather.py`):** Open-Meteo archive, hourly, at the nearest point of a 0.1° grid. Wind is at 10 m, without a height correction.
+
+Known limits:
+- **VED HEVs have no battery signals,** so HEV measured energy is fuel only (the SOC change is unknown).
+- **MAF-derived fuel** assumes stoichiometric AFR with trim correction (open-loop enrichment isn't captured).
+- **The GPS data was trimmed and fenced for privacy by the authors,** so trip starts and ends are missing.
+
 ## Not done yet (deferred, on record)
 
 - **Model-year technology tiers and transmission models:** the plan lists them, but they aren't implemented.

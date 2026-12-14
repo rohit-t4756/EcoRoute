@@ -24,3 +24,22 @@ fuels:
     lhv_btu_per_gal: [84250, 84250]     # afdc (propane)
     unit: L
     co2_basis: null                     # no density or carbon content sourced yet: CO2 unavailable
+
+# Fuel used to convert *measured* fuel (VED: MAF-derived mass, or OBD Fuel Rate volume)
+# into energy. E10 is blended from EPA's sample gasoline test fuel and EPA's pure-ethanol
+# constants by mass-weighted mixing (the regulation's E10 blending equation is published
+# as an image in the eCFR text; the mixing rule here is the standard one: verify).
+measured_fuel:
+  sources:
+    cfr600_app2: "40 CFR Part 600 Appendix II (b)(2), sample test fuel: SG 0.745, CWF 0.868, NHV 18,478 Btu/lb (govinfo CFR-2025-title40-vol32-part600-appII)"
+    cfr600_113: "40 CFR 600.113-12 (f)(1): pure ethanol SG_e 0.7939, CMF_e 0.5214, NHC_e 11,530 Btu/lb (govinfo link service, read 2026-12-14)"
+    ved_paper: "Oh, LeBlanc, Peng, VED, IEEE T-ITS 2020 (arXiv:1905.02081), Algorithm 1: fuel = MAF x (1 + STFT/100 + LTFT/100) / AFR, AFR 14.08 for E10"
+  gasoline_sg: 0.745
+  gasoline_cwf: 0.868
+  gasoline_nhv_btu_per_lb: 18478
+  ethanol_sg: 0.7939
+  ethanol_cmf: 0.5214
+  ethanol_nhv_btu_per_lb: 11530
+  ethanol_volume_fraction: 0.10
+  afr_e10: 14.08
+  water_density_kg_per_l: 0.99904   # at 60 degF (15.56 degC), the specific-gravity reference
