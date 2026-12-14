@@ -1,0 +1,26 @@
+# Raw, sourced fuel properties. Derived quantities (MJ/L, g CO2/MJ) are computed in fuels.py.
+# Accounting boundary: tank-to-wheel (tailpipe CO2 from combustion; no upstream emissions).
+sources:
+  afdc: "US DOE Alternative Fuels Data Center, Fuel Properties Comparison, https://afdc.energy.gov/fuels/properties (values cite Argonne GREET 2023 Input Fuel Specifications), read 2026-12-14"
+  epa_co2: "US EPA, Greenhouse Gas Emissions from a Typical Passenger Vehicle, https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle, read 2026-12-14"
+  chemistry: "stoichiometry of the idealized main component (CH4), standard atomic weights"
+fuels:
+  gasoline:
+    lhv_btu_per_gal: [112114, 116090]   # afdc: range covers E0, E10 and certification fuel
+    co2_g_per_gal: 8887                 # epa_co2
+    unit: L
+    co2_basis: "EPA g CO2/gal over the midpoint of the AFDC LHV range; the range's ends bound it"
+  diesel:
+    lhv_btu_per_gal: [128488, 128488]   # afdc (low-sulfur diesel)
+    co2_g_per_gal: 10180                # epa_co2
+    unit: L
+    co2_basis: "EPA g CO2/gal over the AFDC LHV"
+  cng:
+    lhv_btu_per_lb: [20160, 20160]      # afdc
+    co2_kg_per_kg_ideal_ch4: true       # chemistry; real CNG also holds ethane and inert gases
+    unit: kg
+    co2_basis: "APPROXIMATION: pure-methane carbon content over the AFDC CNG LHV"
+  lpg:
+    lhv_btu_per_gal: [84250, 84250]     # afdc (propane)
+    unit: L
+    co2_basis: null                     # no density or carbon content sourced yet: CO2 unavailable
