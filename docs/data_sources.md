@@ -36,10 +36,12 @@ Status values:
 
 | Data | Source | Used for | Access | Licence / terms | Status |
 |---|---|---|---|---|---|
-| Road-load coefficients (A, B, C) per tested vehicle → rolling resistance and CdA class medians | **US EPA "Test Car List" data** | Default vehicle-class parameters | EPA data download | US public data | planned, verify |
-| Vehicle model parameters (mass, power, efficiency, battery) | **NREL FASTSim vehicle database** | Cross-checking class defaults | GitHub (NREL/fastsim) | verify | planned, verify |
-| CO2 per unit of fuel: 8,887 g CO2/US gal gasoline, 10,180 g/US gal diesel | **US EPA** "Greenhouse Gas Emissions from a Typical Passenger Vehicle" (EPA-420-F-23-014) | Checking the chemistry-derived factors (CO2 = fuel mass × carbon fraction × 44.01/12.011) | Public PDF | US public | planned |
-| Fuel properties (density, lower heating value, carbon fraction) for petrol, diesel, CNG, LPG | Standard reference tables (source chosen at implementation, e.g. Argonne GREET) | Fuel → energy and CO2 conversion | — | verify | planned, verify |
+| Road-load coefficients (A, B, C), equivalent test weight, rated power per tested vehicle → class medians of mass, Crr, CdA, rated power | **US EPA Test Car List data** (model years 2025 and 2026 XLSX: `25-testcar-2026-01-21.xlsx`, `26-testcar-2026-11-24.xlsx`, sha256 in `services/ml/ecoroute_energy/data/epa_light_duty.json`) | Light-duty vehicle classes (`ecoroute_energy.tools.epa_testcar`) | https://www.epa.gov/compliance-and-fuel-economy-data/data-cars-used-testing-fuel-economy | US public data; no licence stated on the page | in use |
+| Vehicle model parameters (mass, power, efficiency, battery) | **NREL FASTSim vehicle database** | Cross-checking class defaults | GitHub (NREL/fastsim) | verify | planned, verify (not done in Phase 3) |
+| Physical constants and standard formulas: ISA troposphere, saturation vapour pressure (Magnus form, Alduchov & Eskridge 1996), moist-air density | Standard references | `ecoroute_energy.atmosphere`, `constants` | — | — | in use |
+| CO2 per unit of fuel: 8,887 g CO2/US gal gasoline, 10,180 g/US gal diesel | **US EPA** "Greenhouse Gas Emissions from a Typical Passenger Vehicle" | Gasoline and diesel CO2 per MJ (÷ AFDC LHV) | https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle (read 2026-12-14) | US public | in use |
+| Lower heating values: gasoline/E10 112,114–116,090 Btu/gal, diesel 128,488 Btu/gal, propane 84,250 Btu/gal, CNG 20,160 Btu/lb | **US DOE AFDC Fuel Properties Comparison** (cites Argonne GREET 2023 Input Fuel Specifications) | Fuel energy ↔ litres/kg; CO2 per MJ | https://afdc.energy.gov/fuels/properties (read 2026-12-14) | US public | in use |
+| Fuel density and carbon fraction (for LPG CO2, and the plan's mass × carbon-fraction route) | Argonne GREET fuel specs or IPCC 2006 Guidelines Vol. 2 (Tables 1.2, 3.2.1) | LPG CO2 factor; cross-checks | greet.anl.gov and ipcc-nggip.iges.or.jp refused automated download (HTTP 403) | — | open: needs a manual download |
 | Electricity CO2 intensity | **One configurable value** (no per-country data, by design) | BEV/PHEV CO2 accounting | Config | — | planned |
 
 ## Assumptions (no source)
@@ -47,6 +49,8 @@ Status values:
 | Value | Where | Used for | Status |
 |---|---|---|---|
 | Global free-flow speed per OSM highway class (km/h), e.g. motorway 110, residential 30 | `services/engine/graph_builder/ecoroute_graph/tags.py` (`DEFAULT_MAXSPEED_KMH`), overridable with `--maxspeed-defaults` | Edges without a parseable `maxspeed` tag; flagged per edge (`edge_maxspeed_source = default`) | assumption: replace with a sourced or data-derived table |
+| Powertrain efficiencies, idle fuel, regeneration, HVAC, thermal and road-surface factors; all parameters of van, two-wheeler, motorcycle, bus and truck classes | `services/ml/ecoroute_energy/data/{classes,powertrains,environment}.yaml` (every value tagged `assumption` in `profile.sources`) | Physics generator | assumption: calibrate on VED (Phase 6) or source |
+| Coastdown reference air density 1.1671 kg/m³ (SAE J1263/J2263 standard conditions 20 °C, 98.21 kPa) | `ecoroute_energy.tools.epa_testcar.RHO_REF` | EPA C coefficient → CdA | assumption: verify the standard |
 
 ## Software with bundled data
 

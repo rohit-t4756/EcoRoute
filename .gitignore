@@ -8,5 +8,5 @@ __pycache__/
 cache/
 osm_cache/
 # Downloaded datasets (OSM extracts, DEM tiles, VED) and build output
-data/
+/data/
 build/
