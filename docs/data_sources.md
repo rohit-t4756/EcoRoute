@@ -11,9 +11,9 @@ Status values:
 
 | Data | Source | Used for | Access | Licence / terms | Resolution / cadence | Status |
 |---|---|---|---|---|---|---|
-| Road network (geometry, highway class, maxspeed, lanes, oneway, surface, signals, stop/give-way, crossings, turn restrictions) | **OpenStreetMap** | Graph builder (`services/engine/graph_builder`) | Region extracts (`.osm.pbf`), e.g. Geofabrik, BBBike, planet.openstreetmap.org | ODbL 1.0; attribution "© OpenStreetMap contributors" | Edited continuously; extracts updated daily | planned |
-| Small test areas worldwide | **Overpass API** (overpass-api.de) | Network tests on seeded-random locales | HTTP query by bounding box | ODbL data; fair-use limits on public instances | Live | planned, verify |
-| Elevation (node elevation, grade, climb/descent) | **Copernicus DEM GLO-30** (ESA / EU Copernicus) | Graph builder, and grade on real traces | Public COG tiles (AWS Open Data bucket `copernicus-dem-30m`) | Copernicus DEM licence, attribution required | ~30 m global | planned, verify |
+| Road network (geometry, highway class, maxspeed, lanes, oneway, surface, signals, stop/give-way, crossings, turn restrictions) | **OpenStreetMap** | Graph builder (`services/engine/graph_builder`) | Region extracts (`.osm.pbf`), e.g. Geofabrik, BBBike, planet.openstreetmap.org | ODbL 1.0; attribution "© OpenStreetMap contributors" (recorded in each snapshot's metadata) | Edited continuously; extracts updated daily | in use |
+| Small test areas worldwide | **Overpass API** (`https://overpass-api.de/api/interpreter`, override with `ECOROUTE_OVERPASS_URL`) | Graph builder network tests (`-m network`): one cached global `place=city` list, then one ~1 km box per locale | HTTP POST | ODbL data; fair-use limits on public instances | Live | in use (tests only) |
+| Elevation (node elevation, grade, climb/descent) | **Copernicus DEM GLO-30** (ESA / EU Copernicus) | Graph builder (`--dem-cache`), and grade on real traces | Public COG tiles: `https://copernicus-dem-30m.s3.amazonaws.com/<tile>/<tile>.tif`, tile `Copernicus_DSM_COG_10_{N|S}dd_00_{E|W}ddd_00_DEM`; absent (ocean) tiles answer 403/404. Endpoint checked 2026-12-14 by the network tests | Copernicus DEM licence, attribution required (licence text: verify) | ~30 m global, 1°×1° tiles of ~40 MB; a surface model (includes buildings/canopy) | in use |
 | Road network, owner pipeline | OpenStreetMap via OSMnx / Overpass | `scripts/database/ingest_map.py` → PostGIS (owner) | Overpass | ODbL | On demand | in use (owner) |
 | Base map and place search | **Mapbox** (tiles, geocoder) | Frontend map and search boxes | Mapbox API, token `VITE_MAPBOX_TOKEN` | Mapbox terms of service | — | in use |
 | Time zone per location | **timezonefinder** (data from timezone-boundary-builder) | Local time-of-day features anywhere | Python package, offline | MIT (package); ODbL (boundary data) | Per package release | planned, verify |
@@ -41,6 +41,12 @@ Status values:
 | CO2 per unit of fuel: 8,887 g CO2/US gal gasoline, 10,180 g/US gal diesel | **US EPA** "Greenhouse Gas Emissions from a Typical Passenger Vehicle" (EPA-420-F-23-014) | Checking the chemistry-derived factors (CO2 = fuel mass × carbon fraction × 44.01/12.011) | Public PDF | US public | planned |
 | Fuel properties (density, lower heating value, carbon fraction) for petrol, diesel, CNG, LPG | Standard reference tables (source chosen at implementation, e.g. Argonne GREET) | Fuel → energy and CO2 conversion | — | verify | planned, verify |
 | Electricity CO2 intensity | **One configurable value** (no per-country data, by design) | BEV/PHEV CO2 accounting | Config | — | planned |
+
+## Assumptions (no source)
+
+| Value | Where | Used for | Status |
+|---|---|---|---|
+| Global free-flow speed per OSM highway class (km/h), e.g. motorway 110, residential 30 | `services/engine/graph_builder/ecoroute_graph/tags.py` (`DEFAULT_MAXSPEED_KMH`), overridable with `--maxspeed-defaults` | Edges without a parseable `maxspeed` tag; flagged per edge (`edge_maxspeed_source = default`) | assumption: replace with a sourced or data-derived table |
 
 ## Software with bundled data
 
