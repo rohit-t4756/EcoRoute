@@ -1,0 +1,472 @@
+{
+  "schema": "ecoroute.energy-validation/1",
+  "calibration_id": "90690cd1e295",
+  "surrogate_version": "7d640298191b1845",
+  "residual_version": "46ce0963d1025014",
+  "profiles": {
+    "car_small_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 38 held-out vehicles)",
+      "sigma_sys": 0.17464852901914185,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_small_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_small_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_small_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_small_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 19 held-out vehicles)",
+      "sigma_sys": 0.11351889282237718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_small_phev_cd": {
+      "family": "phev_cd",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.1811343483891618,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_small_phev_cs": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.22560394487732718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_small_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_medium_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 38 held-out vehicles)",
+      "sigma_sys": 0.17464852901914185,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_medium_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_medium_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_medium_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_medium_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 19 held-out vehicles)",
+      "sigma_sys": 0.11351889282237718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_medium_phev_cd": {
+      "family": "phev_cd",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.1811343483891618,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_medium_phev_cs": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.22560394487732718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_medium_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_large_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 38 held-out vehicles)",
+      "sigma_sys": 0.17464852901914185,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_large_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_large_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_large_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "car_large_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 19 held-out vehicles)",
+      "sigma_sys": 0.11351889282237718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_large_phev_cd": {
+      "family": "phev_cd",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.1811343483891618,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_large_phev_cs": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.22560394487732718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "car_large_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "suv_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 38 held-out vehicles)",
+      "sigma_sys": 0.17464852901914185,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "suv_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "suv_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "suv_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "suv_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 19 held-out vehicles)",
+      "sigma_sys": 0.11351889282237718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "suv_phev_cd": {
+      "family": "phev_cd",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.1811343483891618,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "suv_phev_cs": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.22560394487732718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "suv_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "light_truck_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 38 held-out vehicles)",
+      "sigma_sys": 0.17464852901914185,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "light_truck_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "light_truck_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "light_truck_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "light_truck_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 19 held-out vehicles)",
+      "sigma_sys": 0.11351889282237718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "light_truck_phev_cd": {
+      "family": "phev_cd",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.1811343483891618,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "light_truck_phev_cs": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "validated vs real measurements (VED, one region, light duty; 4 held-out vehicles)",
+      "sigma_sys": 0.22560394487732718,
+      "sigma_sys_source": "vehicle holdout, surrogate"
+    },
+    "light_truck_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "van_lcv_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "van_lcv_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "van_lcv_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "van_lcv_lpg": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "van_lcv_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "two_wheeler_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "two_wheeler_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "motorcycle_petrol": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "motorcycle_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "city_bus_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "city_bus_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "city_bus_hev": {
+      "family": "hev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "city_bus_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "rigid_truck_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "rigid_truck_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "rigid_truck_bev": {
+      "family": "bev",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "articulated_truck_diesel": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    },
+    "articulated_truck_cng": {
+      "family": "ice",
+      "serving_path": "surrogate",
+      "residual_group": null,
+      "validation_status": "physics-only, unvalidated",
+      "sigma_sys": 0.45120788975465437,
+      "sigma_sys_source": "ASSUMPTION: 2 x the largest validated sigma_sys"
+    }
+  }
+}

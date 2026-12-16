@@ -13,6 +13,7 @@ dependencies = ["numpy>=1.26", "pyyaml>=6", "scipy>=1.11", "pandas>=2", "pyarrow
 epa = ["openpyxl>=3.1"]
 ved = ["openpyxl>=3.1", "py7zr>=0.20", "ecoroute-graph"]
 traffic = ["lightgbm>=4.3", "ecoroute-graph"]
+energy = ["lightgbm>=4.3", "openpyxl>=3.1", "ecoroute-graph"]
 test = ["pytest>=8", "openpyxl>=3.1", "lightgbm>=4.3"]
 
 [tool.setuptools.packages.find]

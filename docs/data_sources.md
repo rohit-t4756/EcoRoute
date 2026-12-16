@@ -30,7 +30,7 @@ Status values:
 
 | Data | Source | Used for | Access | Licence / terms | Notes | Status |
 |---|---|---|---|---|---|---|
-| GPS traces, vehicle speed and measured fuel/energy for 384 cars (264 gasoline, 93 HEV, 24 PHEV, 3 EV per the static sheets; the README says 383/92), Nov 2017 – Nov 2018, 22.4 M rows | **VED**: Vehicle Energy Dataset (Oh, LeBlanc, Peng, IEEE T-ITS 2020, doi:10.1109/TITS.2020.3035596) | Real speed traces for the generator; residual-model training; held-out "vs reality" validation; traffic-state labels | https://github.com/gsoh/VED (fetched by `scripts/data/fetch_ved.py`, sha256 in `data/ved/MANIFEST.json`) | Apache-2.0 | Irregular sampling (signals every 1–60 s, see paper Table II), resampled to 1 Hz. GPS trip ends randomly trimmed and data geo-fenced by the authors for privacy. Recorded in one region; the region isn't a product scope | in use |
+| GPS traces, vehicle speed and measured fuel/energy for 384 cars (264 gasoline, 93 HEV, 24 PHEV, 3 EV per the static sheets; the README says 383/92), Nov 2017 – Nov 2018, 22.4 M rows | **VED**: Vehicle Energy Dataset (Oh, LeBlanc, Peng, IEEE T-ITS 2020, doi:10.1109/TITS.2020.3035596) | Real speed traces for the generator; Willans calibration and residual-model training (training split); held-out "vs reality" validation; traffic-state labels. Static sheets: vehicle weight (taken as curb weight, + 300 lb for test weight) and displacement map each vehicle to a profile | https://github.com/gsoh/VED (fetched by `scripts/data/fetch_ved.py`, sha256 in `data/ved/MANIFEST.json`) | Apache-2.0 | Irregular sampling (signals every 1–60 s, see paper Table II), resampled to 1 Hz. GPS trip ends randomly trimmed and data geo-fenced by the authors for privacy. Recorded in one region; the region isn't a product scope | in use |
 | VED map-matched to OSM, with speed limits, elevation, signals, crossings | **eVED** (Zhang et al., arXiv 2203.08630) | Easier map-matching and cross-checks | Per the paper's release | verify | — | planned, verify |
 
 ## Vehicle parameters and reference values
@@ -52,7 +52,9 @@ Status values:
 | Value | Where | Used for | Status |
 |---|---|---|---|
 | Global free-flow speed per OSM highway class (km/h), e.g. motorway 110, residential 30 | `services/engine/graph_builder/ecoroute_graph/tags.py` (`DEFAULT_MAXSPEED_KMH`), overridable with `--maxspeed-defaults` | Edges without a parseable `maxspeed` tag; flagged per edge (`edge_maxspeed_source = default`) | assumption: replace with a sourced or data-derived table |
-| Powertrain efficiencies, idle fuel, regeneration, HVAC, thermal and road-surface factors; all parameters of van, two-wheeler, motorcycle, bus and truck classes | `services/ml/ecoroute_energy/data/{classes,powertrains,environment}.yaml` (every value tagged `assumption` in `profile.sources`) | Physics generator | assumption: calibrate on VED (Phase 6) or source |
+| Powertrain efficiencies, idle fuel, regeneration, HVAC, thermal and road-surface factors; all parameters of van, two-wheeler, motorcycle, bus and truck classes | `services/ml/ecoroute_energy/data/{classes,powertrains,environment}.yaml` (every value tagged `assumption` in `profile.sources`) | Physics generator | assumption: source them. Exception: the Willans `eta_indicated` and `idle_fuel_kw_per_l` of light-duty petrol and HEV profiles are calibrated on VED (Phase 6, `data/calibration_ved.json`, tagged `calibrated:<id>`) |
+| Generator-set weather sampling (temperature −25…42 °C, pressure 70–104 kPa, humidity, wind 0–12 m/s, solar) and profile-parameter jitter (mass ±25 %, CdA ±15 %, …) | `ecoroute_energy.energy.dataset.WEATHER_SAMPLING`, `energy.vehicles.JITTER` | Coverage of the surrogate's training set beyond the recorded region and vehicles | assumption: design ranges, not a climate or fleet distribution |
+| Compute budget of the decision gate (1 M edges × all profiles per 15-min cycle on 8 cores) | `ecoroute_energy.energy.evaluate.BUDGET` | Phase 6 serving-path gate | provisional: the schedule is infrastructure, to be set with the user |
 | Map-matching parameters: GPS σ 10 m, transition β 20 m, heading σ 45°, search radius 40 m (method: Newson & Krumm 2009) | `ecoroute_energy.traces.matching.MatchParams` | VED map matching | assumption: tuning values |
 | Coastdown reference air density 1.1671 kg/m³ (SAE J1263/J2263 standard conditions 20 °C, 98.21 kPa) | `ecoroute_energy.tools.epa_testcar.RHO_REF` | EPA C coefficient → CdA | assumption: verify the standard |
 
@@ -61,7 +63,7 @@ Status values:
 | Component | Use | Licence |
 |---|---|---|
 | RoutingKit (`services/engine/third_party/RoutingKit`) | CCH ordering, customization, queries | BSD 2-Clause |
-| LightGBM (Python package, no bundled data) | Traffic-state model (Phase 5): mean and quantile gradient-boosted trees | MIT |
+| LightGBM (Python package, no bundled data) | Traffic-state model (Phase 5); energy surrogate and residual (Phase 6): mean and quantile gradient-boosted trees | MIT |
 
 ## Removed with the rewrite (2026-12-13)
 

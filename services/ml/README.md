@@ -1,6 +1,6 @@
 # ecoroute_energy: vehicle energy models
 
-Phases 3–5 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator (3), real traces from VED (4) and the traffic-state model (5). Later phases add the surrogate/residual energy models (6) and `run-once` (7).
+Phases 3–6 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator (3), real traces from VED (4), the traffic-state model (5) and the energy models with their evaluation and decision gate (6). Phase 7 adds `run-once`.
 
 Install for development: `.venv/bin/python -m pip install -e services/ml`. Tests: `.venv/bin/python -m pytest services/ml/tests`.
 
@@ -23,7 +23,7 @@ A profile is a **class template × powertrain template** (`ecoroute_energy/data/
 - **`assumption`:** a typical magnitude chosen for EcoRoute, **not sourced.** This covers every powertrain efficiency, idle fuel, regeneration, HVAC and thermal parameter, and the whole van, two-wheeler, motorcycle, bus and truck classes. These are to be replaced by sourced or VED-calibrated values (Phase 6).
 - **`user override`:** values passed to `load_profile(id, overrides)`. They're range-checked.
 
-Every profile is `physics-only, unvalidated` until Phase 6 compares it against real measurements.
+`profile.validation_status` comes from the Phase 6 evaluation (`data/energy_validation.json`): light-duty petrol, HEV and PHEV profiles are validated against held-out VED vehicles; everything else stays `physics-only, unvalidated`. Parameters calibrated on VED carry the source `calibrated:<id>` (`load_profile(id, calibrated=False)` gives the templates).
 
 EPA conversion: m = equivalent test weight; Crr0 = A/(m g); Crr1 = B/(m g); CdA = 2C/ρ_ref. The coastdown A term includes non-driven driveline drag, so Crr is an *effective* value. ρ_ref assumes SAE standard conditions (20 °C, 98.21 kPa), which is still to be verified. The class boundaries (test weight in lb: cars ≤ 3,500 / ≤ 4,500 / above; trucks ≤ 5,500 = `suv`, above = `light_truck`) are EcoRoute's definitions. BEVs in this data have notably lower CdA and Crr than ICE cars of the same class, and PHEVs use the ICE body medians.
 
@@ -162,10 +162,47 @@ The median relative error rewards predicting the typical trip, not the expected 
 
 All three providers are compared.
 
+## Energy models (`ecoroute_energy.energy`, Phase 6)
+
+```
+H=services/ml/ecoroute_energy/data/ved_holdout.json
+python -m ecoroute_energy.energy reality --traversals data/ved/traversals --graph data/graphs/ved_extent \
+    --ved-raw data/ved/raw --out data/energy/reality.parquet                       # ~1.5 min
+python -m ecoroute_energy.energy calibrate --reality data/energy/reality.parquet  # -> data/calibration_ved.json
+python -m ecoroute_energy.energy generator --traversals data/ved/traversals --graph data/graphs/ved_extent \
+    --out data/energy/generator.parquet                                            # ~3 min, uses the calibration
+python -m ecoroute_energy.energy surrogate --generator data/energy/generator.parquet --out data/models/energy/surrogate/v1
+python -m ecoroute_energy.energy residual --reality data/energy/reality.parquet --out data/models/energy/residual/v1
+python -m ecoroute_energy.energy evaluate --reality data/energy/reality.parquet --generator data/energy/generator.parquet \
+    --surrogate data/models/energy/surrogate/v1 --residual data/models/energy/residual/v1 \
+    --traffic data/models/traffic/v2 --graph data/graphs/ved_extent --ved-raw data/ved/raw \
+    --out data/models/energy/evaluation/v1                                          # ~4 min
+```
+
+The order matters: the calibration is fitted on the reality table (whose physics columns use the uncalibrated templates), and the generator set is built with the calibrated profiles. The holdout manifest defaults to `data/ved_holdout.json`. Results and the gate are in [`model_cards/energy.md`](model_cards/energy.md).
+
+**Physics on real chains (`chains.py`).** The traversals of one matched chain form one continuous 1 Hz trace; the physics runs on it once (inertia, fuel cut and the hybrid's state carry over edge boundaries). The per-interval energy is accumulated and interpolated at each traversal's fractional entry and exit times, exactly as Phase 4 split the measured signals. Grade, altitude, bearing and surface come from the edge of the interval's later sample; grade is the edge's mean grade. Battery energy is the net terminal energy (what VED measures); charge-sustaining hybrids report 0 battery energy because their SOC change is already in the SOC-neutral fuel.
+
+**Tables (`dataset.py`).**
+- *Reality table:* every usable traversal (the Phase 5 filters) with measured fuel/battery energy, the physics energy of the vehicle's own profile on its own trace, the serving features and the split. A VED vehicle becomes the profile of its class (EPA class rules on test weight = VED weight + 300 lb) with its own mass and displacement (`vehicles.ved_profile`). A PHEV chain is charge-depleting if battery energy exceeds half the total.
+- *Generator set:* 35 % of the chains of every split × one profile per powertrain family (drawn from the family, parameters jittered) × sampled weather (temperature, pressure, humidity, wind, solar; precipitation and snowfall stay as recorded because they also shaped the traffic). Labels are physics energy only.
+
+**Calibration (`calibrate.py`).** Willans line: fuel = idle × displacement × engine-on time + shaft energy ÷ efficiency. Neither regressor depends on the two parameters, so the fit is linear and needs no re-simulation. It uses chain sums of warm traversals of training vehicles with fuel measured by OBD fuel rate or MAF, IRLS with Huber weights, and a vehicle-cluster bootstrap. The warm-up period is read from the data: the elapsed time at which the measured/physics ratio stops falling (240 s). Calibrated values apply to the light-duty petrol and HEV profiles only.
+
+**Models (`models.py`).**
+- *Surrogate* per family (ice, hev, phev_cd, bev) and energy carrier: LightGBM mean + p10/p50/p90 of MJ/km on serving features (`features.py`: the traffic features + air density, headwind along the edge, solar radiation) + profile parameters. Trained only on the generator set; early stopping on spatial blocks.
+- *Residual* per comparison group: expected measured ÷ calibrated physics, weighted by physics energy, on serving features; early stopping on held-back vehicles.
+
+**Direct generator (`direct.py`).** The physics serving path without a surrogate: from the traffic model's expected time, stops and idle, a cruise speed consistent with the time, and the expected energy of cruising plus fractional stop-and-go cycles plus idling, from one synthesized 1 Hz trace per edge.
+
+**Evaluation (`evaluate.py`).** "vs generator" (surrogate and direct generator against physics on real traces, generator holdout chains) and "vs reality" (all methods against measured energy, holdout splits, warm traversals) are separate reports. Methods: distance-only, average-speed (both fitted on training measurements), physics on the recorded trace (template and calibrated: *oracle*, a diagnostic of the vehicle model), physics + residual, direct generator (± residual), surrogate (± residual). Metrics: chain total bias and nMAE, traversal nMAE, per-vehicle bias and σ_sys, pairwise ranking accuracy and regret, p10–p90 coverage; vehicle-cluster bootstrap for the gate. The gate writes `validation.json` (per profile: status, σ_sys, serving path, residual), which is copied to `data/energy_validation.json`.
+
 ## Not done yet (deferred, on record)
 
 - **Model-year technology tiers and transmission models:** the plan lists them, but they aren't implemented.
 - **FASTSim cross-check of class defaults.**
 - **HEV coolant:** HEV cabin heating assumes a warm engine. There's no transient cabin warm-up.
-- **Willans intercept:** it doesn't rise with engine speed. The VED residual (Phase 6) is meant to absorb this.
+- **Willans intercept:** it doesn't rise with engine speed. The Phase 6 calibration fits an *effective* intercept (5.4 kW/L petrol, well above true idle); the residual did not improve on it.
+- **Grade profile within an edge:** the physics uses each edge's mean grade. The rejected residual mostly learned grade corrections, a sign of DEM noise on short edges.
+- **Cold-start model:** the thermal model warms up in 15–50 min; VED shows the excess ends after ~4 min. The Phase 7 cold-start table should be calibrated to the measured trip-start excess (energy model card).
 - **Heavy-vehicle and two-wheeler parameters** are assumptions, with no data source yet.
