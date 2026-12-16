@@ -31,6 +31,7 @@ Method rules:
 - **Infrastructure is the user's domain**: databases, message transport, services/gateway/gRPC server, scheduling, Docker/compose, observability. Build modules only (libraries + CLIs with file inputs and outputs). **Discuss every infrastructural or architectural step with the user before implementing, and remind them they asked for this.**
 - **Owner files** (`app/main.py`, `app/models.py`, `database/`, `scripts/database/ingest_map.py`, `docker-compose.yml`): ask permission before editing; otherwise use an `# --- agent: ... ---` note block plus `docs/owner-actions/`. Adding an API route is allowed; removing or changing anything needs permission. The gRPC contract may be redesigned.
 - Record every external data source in `docs/data_sources.md`.
+- Record ideas, deferred work and open verifications in `docs/ideas_backlog.md` (one place, by area; don't start separate lists).
 - Tests that download data use seeded-random locales worldwide.
 - Commit locally per phase; never push.
 

@@ -253,16 +253,12 @@ The manifest holds:
 **Measured on the VED graph** (62k edges, 160k turns, 58 profiles = 63 channels, live weather): 41 s on this machine (energy 37 s), 85 MB. That's roughly linear in edges: about 10 min and 1.4 GB for 1 M edges.
 
 **Known limits:**
-- **Turn energy is understated:** the models know only the turn *out of* an edge. A turn's delta holds the in-edge part (braking for the turn, often slightly negative energy), while re-acceleration on the next edge is averaged over all arrivals. Fixing this needs a "turn into the edge" feature in the Phase 5/6 models and a retrain.
-- **Weather** is one hour, one value per cell, wind at 10 m. The Open-Meteo free API is for non-commercial use.
-- **Time is vehicle-independent** (the traffic model), including for trucks and two-wheelers.
+- **Turn energy is understated:** the models know only the turn *out of* an edge. A turn's delta holds the in-edge part (braking for the turn, often slightly negative energy), while re-acceleration on the next edge is averaged over all arrivals. The fix, a "turn into the edge" feature, is pinned as MOD-1 in `docs/ideas_backlog.md`.
+- **Weather** is one hour, one value per cell, wind at 10 m. The Open-Meteo free API is used; production is non-commercial (D8).
+- **Time is vehicle-independent** (the traffic model), including for trucks and two-wheelers (MOD-9).
 
 ## Not done yet (deferred, on record)
 
-- **Model-year technology tiers and transmission models:** the plan lists them, but they aren't implemented.
-- **FASTSim cross-check of class defaults.**
-- **HEV coolant:** HEV cabin heating assumes a warm engine. There's no transient cabin warm-up.
-- **Willans intercept:** it doesn't rise with engine speed. The Phase 6 calibration fits an *effective* intercept (5.4 kW/L petrol, well above true idle); the residual did not improve on it.
-- **Grade profile within an edge:** the physics uses each edge's mean grade. The rejected residual mostly learned grade corrections, a sign of DEM noise on short edges.
-- **Cold-start model:** the thermal model warms up in 15–50 min; VED shows the excess ends after ~4 min. The Phase 7 table therefore uses the measured trip-start excess and only the thermal model's ratio between vehicles; the warm-up ODE itself is not recalibrated.
-- **Heavy-vehicle and two-wheeler parameters** are assumptions, with no data source yet.
+Deferred work and ideas for this module are in [`docs/ideas_backlog.md`](../../docs/ideas_backlog.md):
+- models: MOD-1 to MOD-12 (turn-into-edge feature, serving bias, chain residual, grade profile, Willans intercept, warm-up ODE, HEV cabin, model-year tiers and transmissions, per-class travel time, holidays, live traffic, direct generator);
+- data: DAT-1 to DAT-6 (EV validation data, heavy-vehicle and two-wheeler parameters, FASTSim, LPG CO2, maxspeed defaults, ρ_ref).

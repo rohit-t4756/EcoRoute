@@ -33,7 +33,7 @@ Start Phase 8: the C++ engine in `services/engine`. It reads the graph snapshot 
 **Phase 7 outcome:**
 - **Speed:** a full cycle on the VED graph (62k edges, 58 profiles = 63 channels, live weather) takes 41 s and writes 85 MB. Extrapolated: about 10 min and 1.4 GB per 1 M edges.
 - **Cold start:** the table uses the measured VED trip-start excess (`data/cold_start_ved.json`, isotonic). Other combustion profiles are physics-scaled and unvalidated; BEV is 0.
-- **Turn energy deltas are understated:** the models have no "turn into the edge" feature. Fixing it means retraining Phase 5/6 with that feature. That's the user's call; it was raised at the end of Phase 7.
+- **Turn energy deltas are understated:** the models have no "turn into the edge" feature. The user decided (D8) to pin the fix as MOD-1 in `docs/ideas_backlog.md` rather than build it now. It doesn't change the snapshot format, so Phase 8 isn't blocked.
 
 **Data rebuild order** (commands in `services/ml/README.md`): reality → calibrate → generator → surrogate / residual → evaluate → coldstart (Phase 7 table, ~3 s). That's about 15 min after the Phase 5 data, and everything lands in gitignored `data/energy/` and `data/models/energy/`.
 
@@ -48,10 +48,8 @@ Start Phase 8: the C++ engine in `services/engine`. It reads the graph snapshot 
 
 ## Open items for the user
 
+Ideas, deferred work and verifications (including the LPG CO2 factor, which needs the IPCC PDFs saved into `data/ipcc/`) are in `docs/ideas_backlog.md`. Decisions taken after Phase 7 are D8 in `decisions.md`.
+
 - The Dockerfile tests and all infrastructure wait for a discussion with the user (their domain; they asked to be consulted).
 - The Phase 6 compute budget (1 M edges × all profiles per 15 min on 8 cores) is provisional. The cycle schedule is infrastructure, so the user decides it.
-- Energy snapshots are about 1.4 GB per 1 M edges with all profiles. Where they're stored, how long they're kept and how they reach the engine are infrastructure.
-- **Open-Meteo:** the free API is non-commercial only. Production needs a commercial plan or a self-hosted instance (the user's decision).
-- **Turn energy:** should a "turn into the edge" feature be added to the traffic and energy models (a Phase 5/6 retrain) so turn deltas carry the re-acceleration cost?
-- Optional: the IPCC 2006 Vol. 2 PDFs (Ch. 1 and Ch. 3), saved manually into `data/ipcc/`, would let the LPG CO2 factor be filled in. Automated download was blocked.
 - The `ecoroute-frontend-1` and `ecoroute-api-1` containers looked like they were in a restart loop on 2026-12-14. They're the user's stack and weren't touched.

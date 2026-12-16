@@ -29,6 +29,12 @@ Archive branch and tag `archive/pre-rewrite-2026-12-13`, plus a git bundle and a
 ## D7. Global scope
 No city, country or locale ties in code, data or defaults. Country-specific factors (fleets, emission standards, grid factors) are deliberately ignored. Electricity uses one configurable grid factor.
 
+## D8. After Phase 7 (2026-12-16)
+1. **Repeated cycles:** `run-once` stays a one-shot CLI for now. There's no scheduler, publication or metrics endpoint; that waits for the infrastructure discussion.
+2. **Snapshot size:** energy snapshots stay as they are: float32 and all profiles, about 1.4 GB per 1 M edges.
+3. **Weather:** the free Open-Meteo API is used. Production is non-commercial, so the free plan's terms are met.
+4. **Turn-into-edge feature:** not built now. It's pinned as MOD-1 in `docs/ideas_backlog.md`, the single place for ideas and deferred work.
+
 ## Working rules
 - **Infrastructure belongs to the user** (databases, transport, services, scheduling, deployment, observability). Agents build modules only (libraries plus CLIs with file inputs and outputs). Every infrastructure or architecture step is discussed with the user before implementing; the user asked to be reminded of this.
 - **Owner files** (`app/main.py`, `app/models.py`, `database/`, `scripts/database/ingest_map.py`, `docker-compose.yml`): ask permission when a change is blocked by them. Adding API routes is allowed; removing or changing anything needs permission.
@@ -36,3 +42,4 @@ No city, country or locale ties in code, data or defaults. Country-specific fact
 - **No profile aliases** that hide information. The API may stay non-functional during module work.
 - **Every external data source** is recorded in `docs/data_sources.md`.
 - **Tests that download data** use seeded-random locales worldwide.
+- **Ideas and deferred work** go into `docs/ideas_backlog.md`, not into scattered lists.
