@@ -336,7 +336,9 @@ def cold_start(real: pd.DataFrame, calib: dict, warm_s: float) -> dict:
     out = {}
     for (g, b), s in trips.groupby(["group", "t_bin"], observed=True):
         out.setdefault(g, {})[str(b)] = {"trips": int(len(s)), "excess_mj_mean": float(s["excess"].mean()),
-                                         "excess_mj_median": float(s["excess"].median())}
+                                         "excess_mj_median": float(s["excess"].median()),
+                                         "excess_mj_se": float(s["excess"].std() / np.sqrt(len(s))) if len(s) > 1 else None,
+                                         "temp_c_mean": float(s["temp"].mean())}
     return {"window_s": warm_s, "warm_ratio": ratio.to_dict(), "by_temperature": out}
 
 

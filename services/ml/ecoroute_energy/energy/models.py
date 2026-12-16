@@ -156,18 +156,20 @@ class Surrogate:
         _check_enums(man, graph_meta)
         return cls(_load_boosters(root, man), man)
 
-    def predict(self, family: str, x: pd.DataFrame) -> pd.DataFrame:
-        """MJ per edge: columns <carrier>_<stat> for the family's carriers (quantiles sorted)."""
+    def predict(self, family: str, x: pd.DataFrame, stats=STATS) -> pd.DataFrame:
+        """MJ per edge: columns <carrier>_<stat> for the family's carriers (quantiles sorted when
+        all of them are requested)."""
         x = x.reset_index(drop=True)
         xf = x[list(F.SURROGATE_FEATURES)]
         km = x["length_m"].to_numpy() / 1000.0
         out = pd.DataFrame(index=range(len(x)))
         for carrier in self.manifest["carriers"][family]:
-            for s in STATS:
+            for s in stats:
                 out[f"{carrier}_{s}"] = self.boosters[f"{family}/{carrier}_{s}"].predict(xf, num_threads=0) * km
-            q = np.sort(out[[f"{carrier}_{s}" for s in QUANTILES]].to_numpy(), axis=1)
-            for i, s in enumerate(QUANTILES):
-                out[f"{carrier}_{s}"] = q[:, i]
+            if set(QUANTILES) <= set(stats):
+                q = np.sort(out[[f"{carrier}_{s}" for s in QUANTILES]].to_numpy(), axis=1)
+                for i, s in enumerate(QUANTILES):
+                    out[f"{carrier}_{s}"] = q[:, i]
         return out
 
 
