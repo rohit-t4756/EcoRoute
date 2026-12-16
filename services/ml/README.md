@@ -1,6 +1,6 @@
 # ecoroute_energy: vehicle energy models
 
-Phase 3 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator. Later phases add real traces (VED), the traffic-state model, the surrogate/residual models and `run-once`.
+Phases 3–5 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator (3), real traces from VED (4) and the traffic-state model (5). Later phases add the surrogate/residual energy models (6) and `run-once` (7).
 
 Install for development: `.venv/bin/python -m pip install -e services/ml`. Tests: `.venv/bin/python -m pytest services/ml/tests`.
 
@@ -98,6 +98,69 @@ Known limits:
 - **VED HEVs have no battery signals,** so HEV measured energy is fuel only (the SOC change is unknown).
 - **MAF-derived fuel** assumes stoichiometric AFR with trim correction (open-loop enrichment isn't captured).
 - **The GPS data was trimmed and fenced for privacy by the authors,** so trip starts and ends are missing.
+
+## Traffic-state model (`ecoroute_energy.traffic`, Phase 5)
+
+```
+python -m ecoroute_energy.traffic dataset --traversals data/ved/traversals --graph data/graphs/ved_extent \
+    --holdout services/ml/ecoroute_energy/data/ved_holdout.json --out data/traffic/dataset.parquet
+python -m ecoroute_energy.traffic train --dataset data/traffic/dataset.parquet \
+    --holdout services/ml/ecoroute_energy/data/ved_holdout.json --out data/models/traffic/v1
+python -m ecoroute_energy.traffic evaluate --dataset data/traffic/dataset.parquet --model data/models/traffic/v1
+```
+
+These are vehicle-independent traffic descriptors per directed edge, learned from the real VED traversals (Phase 4). The model card with the holdout results is [`model_cards/traffic.md`](model_cards/traffic.md).
+
+**Descriptors (`descriptors.py`)**, computed per traversal from its 1 Hz speed slice:
+
+| Descriptor | Definition |
+|---|---|
+| `pace_ratio` | Travel time ÷ free-flow time. Free-flow speed is the edge's maxspeed, tagged or the graph's default. |
+| `stops` | Stop events that start on the edge: speed falls below 0.5 m/s after having reached 2 m/s since the last stop. This hysteresis is needed because VED speed is in whole km/h. |
+| `idle_s` | Seconds below 0.5 m/s. |
+| `pke_per_m` | Positive kinetic energy per metre. |
+| `speed_spread` | Std of the 1 Hz speeds ÷ free-flow speed. Needs at least 3 samples. |
+
+- A pair of consecutive samples belongs to the traversal holding the later one, so a stop or an acceleration across an edge boundary is counted once.
+- The turn taken out of the edge (`turn_out`) comes from the next traversal of the same matched chain.
+- **Rows dropped:**
+  - `odo_ratio` outside 0.8–1.25 (likely mismatch);
+  - pace ratio below 0.2 (faster than 5× the limit);
+  - more than 300 s idle on one edge (non-traffic dwell such as parking).
+- Pace is clipped at 100.
+
+**Features (`features.py`)** are serving-time only and computable for any graph anywhere. No location or edge id is used.
+- **Edge:** road class, maxspeed and its source, lanes, oneway, surface, length, minimum curve radius, curvature change, grade, climb up/down per metre.
+- **Junctions:** end- and start-node control, junction degrees.
+- **Turn:** the turn out of the edge.
+- **Time:** local hour of week, hour of day, weekend. At serving, the local time zone comes from `timezonefinder` on a 0.05° grid.
+- **Weather:** temperature, precipitation, snowfall, wind.
+
+**Models (`model.py`)**
+- LightGBM, one model per descriptor and statistic: mean (L2, or Poisson for `stops` and `idle_s`) and p10/p50/p90 quantiles.
+- Sample weight is edge length, clipped to 5–500 m.
+- Only `split == "train"` rows are used, behind `assert_no_leakage`.
+- Early stopping uses **spatial blocks**: 20 % of the *training* grid cells, never holdout data. Validation therefore measures transfer to unseen roads. The parameters are regularised for that (31 leaves, at least 2,000 rows per leaf, L2 = 10). A first run with vehicle-grouped early stopping memorised edges, giving a larger bias on the spatial holdout.
+- Quantile crossing is removed by sorting.
+- Outputs are `<descriptor>_<mean|p10|p50|p90>` plus `time_s_*` = length ÷ free-flow speed × pace ratio.
+- The model directory is immutable: `manifest.json` holds per-file sha256, the graph enum codes (checked when loading against the serving graph), the training data hash and holdout id.
+
+**Providers:**
+- `TrafficProvider` is the interface;
+- `LearnedTraffic` is the model;
+- `FreeFlowTraffic` and `ClassAverageTraffic` are the baselines (the latter is stored in the manifest).
+
+A live traffic feed can implement `TrafficProvider` later.
+
+**Evaluation (`evaluate.py`)** reports each holdout (vehicle, month, space) separately, plus all of them together:
+- MAE and bias of the mean models;
+- pinball loss and [p10, p90] coverage of the quantiles;
+- the **total travel-time bias** (Σ predicted mean time ÷ Σ measured time − 1);
+- per matched chain of 500 m or more: the bias, RMSE ÷ mean, and the median/p90 |relative error|.
+
+The median relative error rewards predicting the typical trip, not the expected time, so read it together with the bias.
+
+All three providers are compared.
 
 ## Not done yet (deferred, on record)
 

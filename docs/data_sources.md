@@ -61,6 +61,7 @@ Status values:
 | Component | Use | Licence |
 |---|---|---|
 | RoutingKit (`services/engine/third_party/RoutingKit`) | CCH ordering, customization, queries | BSD 2-Clause |
+| LightGBM (Python package, no bundled data) | Traffic-state model (Phase 5): mean and quantile gradient-boosted trees | MIT |
 
 ## Removed with the rewrite (2026-12-13)
 
