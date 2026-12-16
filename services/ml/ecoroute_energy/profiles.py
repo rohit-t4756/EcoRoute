@@ -9,7 +9,7 @@ from pathlib import Path
 import yaml
 
 DATA = Path(__file__).parent / "data"
-VALIDATION_STATUS = "physics-only, unvalidated"  # until Phase 6 compares against VED
+VALIDATION_STATUS = "physics-only, unvalidated"  # default; Phase 6 results in data/energy_validation.json
 EPA_GROUP = {"petrol": "ice_gasoline", "lpg": "ice_gasoline", "cng": "ice_gasoline", "hev": "ice_gasoline",
              "phev_cs": "ice_gasoline", "phev_cd": "ice_gasoline", "diesel": "ice_diesel", "bev": "bev"}
 
@@ -22,6 +22,20 @@ def _yaml(name: str) -> dict:
 @lru_cache(maxsize=None)
 def epa_table() -> dict:
     return json.loads((DATA / "epa_light_duty.json").read_text())
+
+
+@lru_cache(maxsize=None)
+def calibration() -> dict:
+    """Parameters calibrated on real measurements (energy.calibrate; empty if none yet)."""
+    f = DATA / "calibration_ved.json"
+    return json.loads(f.read_text()) if f.exists() else {}
+
+
+@lru_cache(maxsize=None)
+def validation() -> dict:
+    """Per-profile validation status, sigma_sys and serving path from the Phase 6 evaluation."""
+    f = DATA / "energy_validation.json"
+    return json.loads(f.read_text()) if f.exists() else {}
 
 
 def environment() -> dict:
@@ -59,7 +73,9 @@ def _split(pid: str) -> tuple[str, str]:
     raise KeyError(f"unknown profile id {pid!r}; see profile_ids()")
 
 
-def load_profile(pid: str, overrides: dict | None = None) -> Profile:
+def load_profile(pid: str, overrides: dict | None = None, *, calibrated: bool = True) -> Profile:
+    """Profile `pid` = class template x powertrain template, then (calibrated=True) any parameters
+    calibrated on real data for this class and powertrain, then user overrides."""
     cls, pt = _split(pid)
     ctpl = dict(_yaml("classes.yaml")["classes"][cls])
     ptpl = dict(_yaml("powertrains.yaml")["powertrains"][pt])
@@ -76,12 +92,18 @@ def load_profile(pid: str, overrides: dict | None = None) -> Profile:
     kind, fuel = ptpl.pop("kind"), ptpl.pop("fuel")
     for k, v in ptpl.items():
         params[k], sources[k] = v, "assumption"
+    cal = calibration() if calibrated else {}
+    for entry in cal.get("powertrains", {}).get(pt, []):
+        if cls in entry["classes"]:
+            for k, v in entry["params"].items():
+                params[k], sources[k] = v, f"calibrated:{cal['id']}"
     for k, v in (overrides or {}).items():
         if k not in params:
             raise KeyError(f"override of unknown parameter {k!r}")
         params[k], sources[k] = v, "user override"
     _validate(pid, params)
-    return Profile(pid, cls, pt, kind, fuel, params, sources)
+    status = validation().get("profiles", {}).get(pid, {}).get("validation_status", VALIDATION_STATUS)
+    return Profile(pid, cls, pt, kind, fuel, params, sources, status)
 
 
 _RANGES = {
