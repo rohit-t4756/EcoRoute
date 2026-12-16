@@ -19,6 +19,8 @@ The ML daemon and the C++ engine were deleted for a from-scratch rewrite (`docs/
 
 ## C. Infrastructure decisions (agenda for the discussion; you asked to decide these yourself)
 
+Related infrastructure ideas from your planning notes and earlier docs are collected as INF-1…9 in `docs/ideas_backlog.md`. Decided on 2026-12-16 (D8): `run-once` stays a one-shot CLI for now (item 2), the snapshot size is accepted, and the free Open-Meteo API is used (non-commercial).
+
 `docker/Dockerfile` targets `api`, `ml` and `routing`, and `requirements/{ml,ml-train,routing}.txt`, still reference the deleted modules. `tests/test_build_files.py` has 2 failing tests because of this. Left unchanged on purpose. To be settled at the checkpoint:
 1. How energy snapshots move from the daemon to the engine, and whether pub/sub is needed.
 2. Daemon scheduling.

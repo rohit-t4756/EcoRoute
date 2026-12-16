@@ -63,7 +63,7 @@ Install for development: `.venv/bin/python -m pip install -e services/engine/gra
 
 ## Known limits
 
-- **Maxspeed defaults are an assumption:** a global placeholder table per highway class (`tags.DEFAULT_MAXSPEED_KMH`), not sourced. Country-coded values such as `XX:urban` aren't resolved, by design (global scope).
+- **Maxspeed defaults are an assumption:** a global placeholder table per highway class (`tags.DEFAULT_MAXSPEED_KMH`), not sourced. Country-coded values such as `XX:urban` aren't resolved, by design (global scope). Sourcing the table is DAT-5 in `docs/ideas_backlog.md`.
 - **Copernicus GLO-30 is a surface model.** Bridges, dense buildings and forest canopy can distort grades on short edges.
 - **Connectivity ignores turn restrictions,** so a restriction could in rare cases make part of the kept component unreachable. The engine's turn-expanded graph is where that becomes visible.
 - **U-turns are listed and allowed unless restricted;** the routing policy for them belongs to the engine.
