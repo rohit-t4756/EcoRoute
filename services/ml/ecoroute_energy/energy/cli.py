@@ -1,4 +1,4 @@
-"""python -m ecoroute_energy.energy reality|generator|calibrate|surrogate|residual|evaluate"""
+"""python -m ecoroute_energy.energy reality|generator|calibrate|surrogate|residual|evaluate|coldstart"""
 from __future__ import annotations
 
 import argparse
@@ -7,6 +7,7 @@ from pathlib import Path
 
 DEFAULT_HOLDOUT = Path(__file__).resolve().parent.parent / "data" / "ved_holdout.json"
 DEFAULT_CALIBRATION = Path(__file__).resolve().parent.parent / "data" / "calibration_ved.json"
+DEFAULT_COLD_START = Path(__file__).resolve().parent.parent / "data" / "cold_start_ved.json"
 
 
 def main(argv=None) -> int:
@@ -57,6 +58,11 @@ def main(argv=None) -> int:
     e.add_argument("--out", required=True)
     e.add_argument("--direct-rows", type=int, default=20000)
 
+    k = sub.add_parser("coldstart", help="calibrate the trip-level cold-start table on measured trip starts")
+    k.add_argument("--reality", required=True)
+    k.add_argument("--calibration", default=str(DEFAULT_CALIBRATION))
+    k.add_argument("--out", default=str(DEFAULT_COLD_START))
+
     a = ap.parse_args(argv)
     if a.cmd == "reality":
         from .dataset import build_reality
@@ -73,11 +79,16 @@ def main(argv=None) -> int:
     elif a.cmd == "residual":
         from .models import train_residual
         res = train_residual(a.reality, a.holdout, json.loads(Path(a.calibration).read_text()), a.out, threads=a.threads)
+    elif a.cmd == "coldstart":
+        from .coldstart import calibrate
+        res = calibrate(a.reality, a.calibration, a.out)
+        res = {"id": res["id"], "curves": {g: dict(zip(map(str, c["temp_c"]), c["excess_mj"]))
+                                           for g, c in res["curves"].items()}}
     else:
         from .evaluate import evaluate
         res = evaluate(a.reality, a.generator, a.calibration, a.surrogate, a.residual, a.traffic, a.graph,
                        a.ved_raw, a.out, direct_rows=a.direct_rows)
         res = {"gate": res["gate"]}
-    print(json.dumps({k: v for k, v in res.items() if k in ("rows", "version", "id", "gate", "sha256")},
+    print(json.dumps({k: v for k, v in res.items() if k in ("rows", "version", "id", "gate", "sha256", "curves")},
                      indent=2, default=float))
     return 0

@@ -271,6 +271,7 @@ Engine stress, transmission wear and engine temperature: no evidence they are pr
 8. **Cold start:**
    - Measured trip-start excess over the first 240 s: petrol 0.09 MJ per trip above 20 °C, rising to 0.52 MJ below −10 °C. HEV: 0.18–0.43 MJ.
    - The ratio of measured to physics stops falling after 1–4 minutes. The thermal model's warm-up (15–50 min) is inconsistent with that, so the Phase 7 cold-start table should be calibrated to these values.
+   - Done in Phase 7: `data/cold_start_ved.json` (isotonic per-bin means; see the README, "Energy snapshot").
 9. **Limits:**
    - One recorded region, light-duty 2010s vehicles only.
    - The generator's weather and profile ranges are design ranges, not distributions.
