@@ -56,6 +56,7 @@ class TurnTraffic(TrafficProvider):
     """Test double: pace 1.5, plus 0.5 when leaving through a left turn (code 2 in the fixture enums)."""
     name, validation_status, manifest = "test_turns", "synthetic", {"version": "traffic-test"}
     LEFT = 2.0
+    RIGHT = 1.0
 
     def predict(self, x, edge_ids=None, t_utc=None):
         x = x.reset_index(drop=True)
@@ -69,15 +70,17 @@ class TurnTraffic(TrafficProvider):
 
 class FakeSurrogate:
     """Test double: MJ/km linear in grade (battery negative on steep descents), +0.3 MJ/km for a left
-    turn out; PHEV-CD fuel slightly negative (clipping)."""
+    turn out, -0.2 MJ/km for a right turn out (a braking credit: clipped); PHEV-CD fuel slightly
+    negative (clipping)."""
     manifest = {"version": "sur-test", "validation_status": "synthetic", "carriers": CARRIERS}
 
     @staticmethod
     def per_km(family, carrier, x):
         g, left = x["mean_grade"].to_numpy(), (x["turn_out"].to_numpy() == TurnTraffic.LEFT)
+        right = x["turn_out"].to_numpy() == TurnTraffic.RIGHT
         if carrier == "fuel_mj":
-            return np.full(len(x), -0.01) if family == "phev_cd" else 2.0 + 30 * g + 0.3 * left
-        return 0.5 + 20 * g + 0.3 * left
+            return np.full(len(x), -0.01) if family == "phev_cd" else 2.0 + 30 * g + 0.3 * left - 0.2 * right
+        return 0.5 + 20 * g + 0.3 * left - 0.2 * right
 
     def predict(self, family, x, stats=("mean", "p10", "p50", "p90")):
         x = x.reset_index(drop=True)
@@ -132,6 +135,7 @@ def test_one_cycle_writes_a_checksummed_immutable_snapshot(snap, graph_dir, grap
     assert man["weather"]["source"] == "stub" and man["weather"]["fallback"] is False
     assert man["models"]["serving_path"] == "surrogate" and man["models"]["surrogate"]["version"] == "sur-test"
     assert man["time"]["sigma_sys_spatial"] == R.TIME_SIGMA_SPATIAL
+    assert (arr["edge_temp_c"] == STUB_WX["temp_c"]).all()
     with pytest.raises(FileExistsError):
         run(graph_dir, out)
     # tampering is detected
@@ -183,6 +187,11 @@ def test_time_energy_and_turn_deltas_follow_the_models(snap, graph):
     np.testing.assert_allclose(arr["edge_energy_mj_mean"][petrol], np.maximum((2.0 + 30 * g) * km, 0), rtol=1e-5, atol=1e-7)
     np.testing.assert_allclose(arr["turn_energy_delta_mj"][petrol][left], 0.3 * km[tin[left]], rtol=1e-4, atol=1e-7)
     assert (arr["turn_energy_delta_mj"][:, straight] == 0).all()
+    # a turn is never a net energy credit: the right-turn braking credit is clipped and counted
+    right = tc == meta["enums"]["turn_class"].index("right")
+    assert right.any() and (arr["turn_energy_delta_mj"] >= 0).all()
+    assert (arr["turn_energy_delta_mj"][petrol][right] == 0).all()
+    assert man["channels"][petrol]["turns_clipped_negative_delta"] > 0
     # battery terminal -> grid: / eff when discharging, x eff when charging, then / charger efficiency
     p = load_profile("car_medium_bev")
     eb = battery_efficiency(p, STUB_WX["temp_c"])

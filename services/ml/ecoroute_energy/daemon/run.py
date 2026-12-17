@@ -156,6 +156,7 @@ def run_once(graph_dir, out_dir, *, traffic, surrogate, at: float | None = None,
 
     # 4. energy per (profile, carrier) channel
     temp_e = np.where(np.isfinite(xb["temp_c"].to_numpy()), xb["temp_c"].to_numpy(), DEFAULT_TEMP_C)
+    arrays["edge_temp_c"] = temp_e   # ambient used by the models; the router picks the cold-start value with it
     channels, prof_out = [], {}
     e_rows = {s: [] for s in STATS}
     d_rows = []
@@ -177,12 +178,18 @@ def run_once(graph_dir, out_dir, *, traffic, surrogate, at: float | None = None,
             st["p10"], st["p90"] = np.minimum(st["p10"], st["mean"]), np.maximum(st["p90"], st["mean"])
             for s in STATS:
                 e_rows[s].append(st[s])
-            d_rows.append(per_turn(conv(pp[f"{carrier}_mean"].to_numpy(), temp_e[p_edge])
-                                   - conv(raw_mean[p_edge], temp_e[p_edge])))
+            # the models see only the braking part of a turn (re-acceleration is on the next edge,
+            # averaged over all arrivals), so a raw delta can be a net credit; slowing for a turn and
+            # speeding up again never yields energy, and credits create negative-energy loops that
+            # break shortest paths (e.g. u-turns at both ends of a short edge). Clip at 0, counted.
+            delta = per_turn(conv(pp[f"{carrier}_mean"].to_numpy(), temp_e[p_edge])
+                             - conv(raw_mean[p_edge], temp_e[p_edge]))
+            turns_clipped = int(np.sum(delta < 0))
+            d_rows.append(np.maximum(delta, 0.0))
             rows.append(len(channels))
             channels.append(_channel(pid, p, carrier, len(channels), grid_g_per_kwh) | {
                 "edges_clipped_negative_fuel": int(np.sum(raw_mean < 0)) if carrier == "fuel_mj" else 0,
-                "edges_interval_widened_to_mean": widened})
+                "edges_interval_widened_to_mean": widened, "turns_clipped_negative_delta": turns_clipped})
         v = val["profiles"][pid]
         status = v["validation_status"]
         if not val_matches:
@@ -235,10 +242,14 @@ def run_once(graph_dir, out_dir, *, traffic, surrogate, at: float | None = None,
             "quantiles": "per-edge marginal p10/p90 (mean and quantiles are separate models; the interval is "
                          "widened to contain the mean where it did not), not additive along a route",
             "fuel_floor": "fuel channels are clipped at 0 MJ (surrogate noise near zero; counts per channel)",
+            "turn_energy_floor": "turn energy deltas are clipped at 0 MJ (a turn is never a net energy credit; "
+                                 "counts per channel)",
             "turn_energy_limitation": "the models know only the turn OUT of an edge: a turn delta holds the in-edge "
                                       "part (braking for the turn, often negative); re-acceleration on the next edge "
                                       "is averaged over all arrivals, so the energy cost of turns is understated",
             "stops": "expected stop count per edge: display only, never a weight",
+            "temperature": "edge_temp_c: the ambient temperature (degC) the models used per edge; "
+                           "selects the cold-start value at the trip origin",
             "energy_sign": "grid channels can be negative (net regeneration)",
         },
         "timing_s": timing,

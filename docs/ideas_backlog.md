@@ -30,6 +30,9 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
 | [DAT-6](#dat-6-verify-the-coastdown-reference-air-density) | Verify the coastdown reference air density | Profiles | verify |
 | [PRD-1](#prd-1-per-user-vehicle-profiles) | Per-user vehicle profiles | Product | open (+ infra) |
 | [PRD-2](#prd-2-show-validation-status-next-to-emissions) | Show validation status next to emissions | Product / frontend | open (owner action) |
+| [ENG-1](#eng-1-concurrent-queries-in-one-process) | Concurrent queries in one engine process | Engine | open |
+| [ENG-2](#eng-2-customized-level-memory-at-scale) | Customized-level memory at scale (which profiles and levels to keep) | Engine | open |
+| [ENG-3](#eng-3-correlated-edge-errors-in-route-ranges) | Correlated edge errors in route ranges and the eco label | Engine + validation | verify |
 | [INF-1…9](#infrastructure-ideas-the-users-domain) | Snapshot transport, scheduling, regional engines, live road events, caching, observability, deployment, PostGIS, routing service | Infrastructure | infra |
 
 ---
@@ -42,6 +45,7 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
 - **Problem:**
   - The traffic model (Phase 5) and the energy surrogate (Phase 6) know only the turn *out of* an edge. So an energy snapshot's turn delta holds only the in-edge part: braking for the turn, which is often slightly negative energy.
   - The re-acceleration after the turn falls on the next edge. There it's averaged over all ways of arriving, so **the energy cost of turns is understated.** Routes with many turns look slightly better than they are.
+  - **Update 2026-12-17 (Phase 8, D9):** raw deltas were often net *credits*, and they created negative-energy loops that broke shortest paths (for example u-turns at both ends of a 14.5 m edge). `run-once` now clips turn energy deltas at 0 (counted per channel as `turns_clipped_negative_delta`). On the VED graph about 70 % of non-straight turn deltas were clipped, so most turns now carry **zero** energy cost. This makes the gap MOD-1 closes larger and more visible, but it no longer breaks routing.
   - Time deltas have the same structure, but their sign is right (a left turn adds about 0.9 s on the in-edge).
 - **Idea:**
   - Add `turn_in` (the turn class taken *into* the edge) as a categorical feature. In training data it comes from the previous traversal of the same matched chain, the mirror of how `turn_out` is found (`traffic/descriptors.py`, `chain_links`).
@@ -54,6 +58,7 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
   4. Regenerate `energy_validation.json`.
   5. `run-once`: compute the out-edge part per turn.
 - **Gate:** adopt only if the holdout travel-time bias and the energy chain nMAE don't get worse (same holdout and bootstrap as Phase 5/6). Chain starts have an unknown `turn_in`, as chain ends have an unknown `turn_out` today.
+- **After MOD-1:** recheck how many turn deltas the floor still clips (`turns_clipped_negative_delta`). The full in + out delta should be ≥ 0 almost everywhere, so the floor becomes a safety net.
 - **Sources:**
   - `services/ml/README.md`, "Energy snapshot", Known limits;
   - `services/ml/model_cards/traffic.md` ("the turn into it is not a feature");
@@ -141,6 +146,23 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
 ### DAT-6. Verify the coastdown reference air density
 - **To verify:** EPA coastdown C → CdA assumes 1.1671 kg/m³ (SAE J1263/J2263 at 20 °C, 98.21 kPa), but the standard hasn't been checked.
 - **Source:** `docs/data_sources.md`; `ecoroute_energy.tools.epa_testcar.RHO_REF`.
+
+## Engine
+
+### ENG-1. Concurrent queries in one process
+- **Now:** `ecoroute_route --serve` handles one command at a time, with one CCH query object per graph.
+- **Idea:** one query object per worker thread over shared customized levels (RoutingKit metrics are read-only after customization), plus a lock around the dataset switch and the LRU.
+- **Note:** whether to scale with threads or with processes is a service-layer decision (INF-9). Discuss before building.
+
+### ENG-2. Customized-level memory at scale
+- **Measured:** a customized level costs 7.2 MB on the VED graph (62k edges, 159k turns), about 115 MB per 1 M edges. Seven levels × 58 profiles would be 2.9 GB here and about 47 GB at 1 M edges.
+- **Options:** pre-customize only the popular profiles and customize others on demand (27 ms per level here, roughly linear in arcs); fewer default levels; share levels between near-identical profiles (only with an explicit, documented tolerance; no hidden aliases).
+- **Depends on** the deployment size (INF-3, INF-7).
+
+### ENG-3. Correlated edge errors in route ranges
+- **Now:** route ranges and the eco-label σ treat edge errors as independent and add one systematic σ per profile.
+- **To verify:** on VED chains, compare the measured route-level error spread with the predicted ranges (coverage of p10–p90). If coverage is low on long routes, add a correlation length or a per-route-length σ term.
+- **Observed:** BEV ranges are wide (for example 0.76–2.93 kWh around 1.84 kWh for 8.7 km), driven by the per-edge p10/p90 of the grid channel.
 
 ## Product
 

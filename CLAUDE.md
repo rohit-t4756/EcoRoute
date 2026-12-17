@@ -23,7 +23,7 @@ Method rules:
 ## Commands
 
 - Python: local venv at `.venv` (`.venv/bin/python -m pytest`). Module test paths are added to `pytest.ini` as modules land.
-- C++ (once rebuilt): `cd services/engine && cmake --preset release && cmake --build --preset release && ctest --preset release`.
+- C++: `cd services/engine && cmake --preset release && cmake --build --preset release && ctest --preset release`. The `debug` preset builds with AddressSanitizer + UBSan (run `build/debug/ecoroute_tests`). Usage and the `--serve` protocol: `services/engine/README.md`.
 - Frontend (`services/frontend`): `npm test`, `npm run lint`, `npm run build`. Node isn't installed on this machine.
 
 ## Rules
