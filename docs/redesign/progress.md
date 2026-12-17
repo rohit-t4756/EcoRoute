@@ -1,6 +1,6 @@
 # Rewrite progress (handoff state)
 
-Last updated: 2026-12-16 (after Phase 7). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
+Last updated: 2026-12-17 (after Phase 8). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
 Phases are as in `plan.md`.
 
 | Phase | State | Commit |
@@ -13,21 +13,26 @@ Phases are as in `plan.md`.
 | 5 Traffic-state model (`ecoroute_energy.traffic`, LightGBM mean + quantiles) | done | `00205cb` |
 | 6 Energy models (`ecoroute_energy.energy`: calibration, surrogate, residual, evaluation, gate) | done | `7a09e80` |
 | 7 Energy daemon `run-once` (`ecoroute_energy.daemon`, cold-start table) | done | see git log |
-| 8 C++ engine | **next, not started** | |
-| 9–10 | not started | |
+| 8 C++ engine (`services/engine`: turn-expanded CCH, spectrum, const## Resume here
 
-## Resume here
+Start Phase 9 (`plan.md`): an offline pytest integration test, fixture `.osm` → `ecoroute_graph build` → `ecoroute_energy run-once` (stubbed weather) → `ecoroute_route --serve`, plus a network-marked variant on seeded-random worldwide locales. The engine binary is `services/engine/build/release/ecoroute_route` (build: `cd services/engine && cmake --preset release && cmake --build --preset release`). The test should skip with a clear message if the binary isn't built. The `--serve` protocol and response fields are in `services/engine/README.md`.
 
-Start Phase 8: the C++ engine in `services/engine`. It reads the graph snapshot (`ecoroute.graph/1`) and the energy snapshot (`ecoroute.energy/1`). The format is in `services/ml/README.md`, section "Energy snapshot"; the manifest's `conventions` block restates it.
+**Phase 8 outcome:**
+- **Engine:** `services/engine` (C++17, RoutingKit CCH, vendored doctest + nlohmann/json). It has 22 doctest cases: CCH vs Dijkstra on random graphs, potential and Johnson vs Bellman-Ford, every returned route vs a brute-force optimum for its p, turn restrictions, same-edge targets on one-way roads, Pareto/Jaccard/spectrum, constraint mode, the uncertainty maths, cold start, warnings, prepare/activate/rollback and failure isolation, the LRU budget, config, and the CLI. The suites also run clean under ASan + UBSan (`debug` preset), which caught a negative-coordinate shift bug in the snap grid.
+- **Formulation changes (D9):**
+  - turn-delta shift: an exact reformulation; deltas belong to the in-edge;
+  - Johnson pass after the elevation potential;
+  - turn energy floor in `run-once`: raw turn credits produced negative-energy loops. About 70 % of non-straight turn deltas are now 0, which makes MOD-1 more important.
+- **`run-once` changes:** writes `edge_temp_c` (selects the cold-start value at the origin) and `turns_clipped_negative_delta` per channel.
+- **Measured on the VED graph (offline weather, 3 profiles):**
+  - 2.0 s order computation, then cached;
+  - prepare 0.13–0.17 s;
+  - 27 ms per customized level (7.2 MB);
+  - warm route median 1.7 ms; first route per profile about 190 ms;
+  - 0 clamped arcs for petrol, HEV and BEV.
+- **New backlog items:** ENG-1 (concurrency), ENG-2 (level memory at scale), ENG-3 (correlated edge errors in ranges).
 
-**What Phase 8 must know about the energy snapshot:**
-- **Check before loading:** `graph.graph_version` and `graph.edge_order_sha256` (= sha256 of `edge_from.bin` ‖ `edge_to.bin`) must match the graph.
-- **Edge values assume leaving straight on.** Per-arc metric in the turn-expanded graph = head edge + `turn_*_delta` of the turn taken (graph turn-table order).
-- **Energy is in channels**, rows of `edge_energy_mj_*` of shape (channels × edges):
-  - CO2 = Σ over the profile's channels of MJ × `co2_g_per_mj`;
-  - `co2_g_per_mj` may be null: LPG, and grid electricity without `--grid-g-per-kwh`. The router then has no CO2 for that profile and must say so;
-  - grid channels can be negative (regeneration), which the planned potential reweighting handles.
-- **Uncertainty:** σ_e = (p90 − p10)/2.563 from the per-edge marginals. Per-profile `sigma_sys` and `validation_status` are in `profiles`. Time has `time.sigma_sys_spatial` = 0.10.
+validation_status` are in `profiles`. Time has `time.sigma_sys_spatial` = 0.10.
 - **Cold start:** the `cold_start` table (MJ fuel per trip by ambient temperature) is trip-level: add it to totals, never to weights.
 
 **Phase 7 outcome:**

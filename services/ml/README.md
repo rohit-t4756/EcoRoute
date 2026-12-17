@@ -235,9 +235,10 @@ One cycle: graph snapshot + time → an **immutable energy snapshot directory**.
 |---|---|---|
 | `edge_time_s_{mean,p10,p90}` | edges | s |
 | `edge_stops_mean` | edges | count (display only) |
+| `edge_temp_c` | edges | °C, ambient the models used; selects the cold-start value at the origin |
 | `turn_time_delta_s` | turns | s |
 | `edge_energy_mj_{mean,p10,p90}` | channels × edges (C order) | MJ |
-| `turn_energy_delta_mj` | channels × turns | MJ |
+| `turn_energy_delta_mj` | channels × turns | MJ, ≥ 0 (a turn is never a net energy credit; clipped, counted per channel as `turns_clipped_negative_delta`) |
 
 The manifest holds:
 - **graph:** version, edge-order sha256 (= sha256 of `edge_from.bin` ‖ `edge_to.bin`) and turn-order sha256;
@@ -253,7 +254,7 @@ The manifest holds:
 **Measured on the VED graph** (62k edges, 160k turns, 58 profiles = 63 channels, live weather): 41 s on this machine (energy 37 s), 85 MB. That's roughly linear in edges: about 10 min and 1.4 GB for 1 M edges.
 
 **Known limits:**
-- **Turn energy is understated:** the models know only the turn *out of* an edge. A turn's delta holds the in-edge part (braking for the turn, often slightly negative energy), while re-acceleration on the next edge is averaged over all arrivals. The fix, a "turn into the edge" feature, is pinned as MOD-1 in `docs/ideas_backlog.md`.
+- **Turn energy is understated:** the models know only the turn *out of* an edge. A turn's delta holds the in-edge part (braking for the turn), while re-acceleration on the next edge is averaged over all arrivals. Raw deltas are therefore often a net *credit*; since Phase 8 they are clipped at 0 (D9), because credits are physically wrong and created negative-energy loops (u-turns at both ends of a short edge) that broke shortest paths. On the VED graph about 70 % of non-straight turn deltas were clipped (petrol 84.8k, HEV 112k, BEV 111k of ~120k), so most turns now carry **zero** energy cost. The fix, a "turn into the edge" feature, is pinned as MOD-1 in `docs/ideas_backlog.md`.
 - **Weather** is one hour, one value per cell, wind at 10 m. The Open-Meteo free API is used; production is non-commercial (D8).
 - **Time is vehicle-independent** (the traffic model), including for trucks and two-wheelers (MOD-9).
 

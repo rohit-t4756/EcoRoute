@@ -35,6 +35,12 @@ No city, country or locale ties in code, data or defaults. Country-specific fact
 3. **Weather:** the free Open-Meteo API is used. Production is non-commercial, so the free plan's terms are met.
 4. **Turn-into-edge feature:** not built now. It's pinned as MOD-1 in `docs/ideas_backlog.md`, the single place for ideas and deferred work.
 
+## D9. Phase 8 engine formulation (2026-12-17)
+1. **Turn-delta shift:** an exact reformulation of "head edge + turn delta". Each edge's cheapest outgoing turn delta moves into the edge's own cost, and the arc keeps delta − that minimum ≥ 0. This is needed because the delta belongs to the in-edge: priced on the arc, it made 2.6k (petrol) to 26k (HEV) arcs negative on the VED graph, which no elevation potential can fix.
+2. **Johnson pass after the elevation potential:** the plan said "anything still negative is clamped". Instead, an exact per-node potential (SPFA) removes what κ·z leaves negative. Clamping remains only for negative cycles, which are detected quickly and returned as a warning.
+3. **Turn energy floor in the energy snapshot:** `run-once` clips turn energy deltas at 0. Raw deltas held only braking (MOD-1), were often net credits, and produced negative-energy loops (u-turns at both ends of a short edge) that broke shortest paths. A turn is never a net energy credit, so the floor is physically safe. The cost: most turns now carry zero energy until MOD-1. With the floor, clamping on the VED graph is 0 for petrol, HEV and BEV.
+4. **Module boundary only:** the engine is the `ecoroute_route` CLI (one-shot, and `--serve` JSON lines with prepare/activate/rollback). Process model, transport and swap orchestration are infrastructure and wait for the discussion with the user (plan Phase 10).
+
 ## Working rules
 - **Infrastructure belongs to the user** (databases, transport, services, scheduling, deployment, observability). Agents build modules only (libraries plus CLIs with file inputs and outputs). Every infrastructure or architecture step is discussed with the user before implementing; the user asked to be reminded of this.
 - **Owner files** (`app/main.py`, `app/models.py`, `database/`, `scripts/database/ingest_map.py`, `docker-compose.yml`): ask permission when a change is blocked by them. Adding API routes is allowed; removing or changing anything needs permission.
