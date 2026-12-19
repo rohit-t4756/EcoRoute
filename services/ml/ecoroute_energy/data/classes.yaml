@@ -1,0 +1,108 @@
+# Vehicle class templates. A value is either a number (an ASSUMPTION: typical
+# magnitude chosen for EcoRoute, not taken from a source) or "epa" (taken from the
+# class median in epa_light_duty.json, per powertrain group when n >= 15).
+# Assumed values are meant to be replaced by sourced or data-calibrated ones.
+classes:
+  car_small:   &car
+    epa_class: car_small
+    mass_kg: epa
+    cda_m2: epa
+    crr0: epa
+    crr1_s_per_m: epa
+    rated_kw: epa
+    rotating_mass_factor: 0.04
+    displacement_l: 1.2
+    cabin_ua_w_per_k: 100
+    cabin_solar_area_m2: 1.0
+    ventilation_kg_per_s: 0.03
+    base_aux_w: 300
+    accel_ms2: 1.0
+    decel_ms2: 1.3
+  car_medium:  {<<: *car, epa_class: car_medium, displacement_l: 1.6}
+  car_large:   {<<: *car, epa_class: car_large, displacement_l: 2.5, cabin_ua_w_per_k: 120, cabin_solar_area_m2: 1.2}
+  suv:         {<<: *car, epa_class: suv, displacement_l: 2.0, cabin_ua_w_per_k: 130, cabin_solar_area_m2: 1.3}
+  light_truck: {<<: *car, epa_class: light_truck, displacement_l: 3.5, cabin_ua_w_per_k: 130, cabin_solar_area_m2: 1.3}
+  van_lcv:
+    mass_kg: 2500
+    cda_m2: 1.6
+    crr0: 0.009
+    crr1_s_per_m: 0.0
+    rated_kw: 100
+    rotating_mass_factor: 0.04
+    displacement_l: 2.0
+    cabin_ua_w_per_k: 130
+    cabin_solar_area_m2: 1.3
+    ventilation_kg_per_s: 0.03
+    base_aux_w: 400
+    accel_ms2: 0.8
+    decel_ms2: 1.2
+  two_wheeler:
+    mass_kg: 190
+    cda_m2: 0.55
+    crr0: 0.012
+    crr1_s_per_m: 0.0
+    rated_kw: 6
+    rotating_mass_factor: 0.05
+    displacement_l: 0.125
+    cabin_ua_w_per_k: 0       # no cabin
+    cabin_solar_area_m2: 0
+    ventilation_kg_per_s: 0
+    base_aux_w: 50
+    accel_ms2: 1.2
+    decel_ms2: 1.5
+  motorcycle:
+    mass_kg: 280
+    cda_m2: 0.55
+    crr0: 0.011
+    crr1_s_per_m: 0.0
+    rated_kw: 50
+    rotating_mass_factor: 0.05
+    displacement_l: 0.65
+    cabin_ua_w_per_k: 0
+    cabin_solar_area_m2: 0
+    ventilation_kg_per_s: 0
+    base_aux_w: 80
+    accel_ms2: 1.5
+    decel_ms2: 1.8
+  city_bus:
+    mass_kg: 15000
+    cda_m2: 5.5
+    crr0: 0.007
+    crr1_s_per_m: 0.0
+    rated_kw: 220
+    rotating_mass_factor: 0.05
+    displacement_l: 9.0
+    cabin_ua_w_per_k: 900
+    cabin_solar_area_m2: 8.0
+    ventilation_kg_per_s: 0.4
+    base_aux_w: 3000
+    accel_ms2: 0.8
+    decel_ms2: 1.0
+  rigid_truck:
+    mass_kg: 12000
+    cda_m2: 5.0
+    crr0: 0.0065
+    crr1_s_per_m: 0.0
+    rated_kw: 210
+    rotating_mass_factor: 0.05
+    displacement_l: 7.0
+    cabin_ua_w_per_k: 150
+    cabin_solar_area_m2: 1.5
+    ventilation_kg_per_s: 0.04
+    base_aux_w: 1500
+    accel_ms2: 0.5
+    decel_ms2: 1.0
+  articulated_truck:
+    mass_kg: 30000
+    cda_m2: 6.0
+    crr0: 0.0055
+    crr1_s_per_m: 0.0
+    rated_kw: 330
+    rotating_mass_factor: 0.05
+    displacement_l: 12.8
+    cabin_ua_w_per_k: 150
+    cabin_solar_area_m2: 1.5
+    ventilation_kg_per_s: 0.04
+    base_aux_w: 2000
+    accel_ms2: 0.4
+    decel_ms2: 0.9

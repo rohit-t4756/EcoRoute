@@ -1,16 +1,22 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "ecoroute-ml"
+name = "ecoroute-energy"
 version = "0.1.0"
-description = "EcoRoute congestion model and traffic worker (synthetic labels; see MODEL_CARD.md)"
-requires-python = ">=3.10"
-# Worker dependencies are pinned in requirements/ml.txt; training adds requirements/ml-train.txt.
+description = "EcoRoute vehicle energy models: profiles, physics generator, traces, traffic and energy models"
+requires-python = ">=3.11"
+dependencies = ["numpy>=1.26", "pyyaml>=6", "scipy>=1.11", "pandas>=2", "pyarrow>=14", "timezonefinder>=6"]
+
+[project.optional-dependencies]
+epa = ["openpyxl>=3.1"]
+ved = ["openpyxl>=3.1", "py7zr>=0.20", "ecoroute-graph"]
+traffic = ["lightgbm>=4.3", "ecoroute-graph"]
+test = ["pytest>=8", "openpyxl>=3.1", "lightgbm>=4.3"]
 
 [tool.setuptools.packages.find]
-include = ["ecoroute_ml*"]
+include = ["ecoroute_energy*"]
 
 [tool.setuptools.package-data]
-ecoroute_ml = ["model/*.onnx", "model/*.json"]
+ecoroute_energy = ["data/*.yaml", "data/*.json"]

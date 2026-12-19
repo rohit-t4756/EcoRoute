@@ -1,9 +1,13 @@
+-- EcoRoute PostGIS schema (country-neutral).
+-- The previous schema is kept as init.sql.bak. Its road_cat enum followed one
+-- country's road taxonomy; edges now store the OpenStreetMap `highway` class
+-- directly (motorway, primary, residential, ...), which is defined worldwide.
+
 -- A. Enable PostGIS's spatial features
 create extension if not exists postgis;
 
--- B. Create custom data types
-create type road_cat as ENUM('express_and_highways', 'district_roads', 'rural_roads', 'arterial_roads', 'alleyways');
-create type road_t as  ENUM('paved', 'unpaved', 'dirt');
+-- B. Custom data types
+create type road_t as ENUM('paved', 'unpaved', 'dirt');
 
 -- C. Schema
 create table nodes (
@@ -27,7 +31,7 @@ create table edges (
     distance float not null,
     speed_limit int,
     -- categorisation
-    road_category  road_cat default 'district_roads',
+    highway varchar(32),                       -- OSM highway tag, first value; NULL if untagged
     road_type road_t default 'unpaved',
     geometry geometry(LineString, 4326)
 );

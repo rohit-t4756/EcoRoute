@@ -16,20 +16,15 @@ class IngestMap:
         ox.settings.cache_folder = "/app/osm_cache"
         ox.settings.log_console = True
 
-        boundary = ox.geocoder.geocode_to_gdf(
-            "R10351626",
-            by_osmid=True
-        )
+        if not self._place_query.strip():
+            raise ValueError("No place given: set INGEST_ADDRESS to any place worldwide.")
+
+        boundary = ox.geocoder.geocode_to_gdf(self._place_query)
 
         projected = ox.projection.project_gdf(boundary)
         area_km2 = projected.geometry.area.sum() / 1_000_000
 
         print(f"Selected boundary area: {area_km2:.2f} km²")
-
-        if not 300 <= area_km2 <= 330:
-            raise ValueError(
-                "Unexpected Pune City boundary. Import cancelled."
-            )
 
         self._graph = ox.graph.graph_from_polygon(
             polygon=boundary.geometry.iloc[0],
@@ -125,20 +120,12 @@ class IngestMap:
         # Preserve the road properties used by the ML model and C++ cost model.
         # Without this mapping every OSM road would inherit the schema's
         # district_roads / unpaved defaults, distorting both cost and inference.
-        category = {
-            "motorway": "express_and_highways", "motorway_link": "express_and_highways",
-            "trunk": "express_and_highways", "trunk_link": "express_and_highways",
-            "primary": "arterial_roads", "primary_link": "arterial_roads",
-            "secondary": "arterial_roads", "secondary_link": "arterial_roads",
-            "tertiary": "district_roads", "tertiary_link": "district_roads",
-            "residential": "district_roads", "unclassified": "district_roads",
-            "service": "alleyways", "living_street": "alleyways", "track": "rural_roads",
-        }
+        # The OSM highway class is stored as-is (first value of a merged edge).
         if "highway" in edges.columns:
-            edges_to_save["road_category"] = (
-                edges["highway"].astype(str).str.split(",").str[0].str.strip()
-                .map(category).fillna("district_roads").to_numpy()
-            )
+            edges_to_save["highway"] = [
+                str(value).split(",")[0].strip()[:32] if pd.notna(value) else None
+                for value in edges["highway"]
+            ]
         if "surface" in edges.columns:
             dirt = {"dirt", "earth", "ground", "mud", "sand"}
             unpaved = {"unpaved", "gravel", "fine_gravel", "compacted", "pebblestone"}
@@ -211,8 +198,6 @@ class IngestMap:
                         index       = False,
                         # PostgreSQL schema uses named enum types, not TEXT.
                         dtype = {
-                            "road_category": ENUM("express_and_highways", "district_roads", "rural_roads",
-                                                  "arterial_roads", "alleyways", name="road_cat", create_type=False),
                             "road_type": ENUM("paved", "unpaved", "dirt", name="road_t", create_type=False),
                         },
                     )
@@ -222,12 +207,13 @@ class IngestMap:
 if __name__ == "__main__":
     import os
 
-    map_ingester = IngestMap(
-        place_query=os.getenv(
-            "INGEST_ADDRESS", "Pune, Maharashtra, India"
-        ),
-        network_type="drive",
-    )
+    place = os.getenv("INGEST_ADDRESS", "").strip()
+    if not place:
+        raise SystemExit(
+            "Set INGEST_ADDRESS to the place to import (any place worldwide)."
+        )
+
+    map_ingester = IngestMap(place_query=place, network_type="drive")
 
     db_url = os.getenv("DATABASE_URL")
     if not db_url:
@@ -237,10 +223,7 @@ if __name__ == "__main__":
 
     # Optional boundary preview
     if os.getenv("INGEST_PREVIEW_ONLY", "false").lower() == "true":
-        boundary = ox.geocoder.geocode_to_gdf(
-            "R10351626",
-            by_osmid=True
-        )
+        boundary = ox.geocoder.geocode_to_gdf(place)
 
         projected = ox.projection.project_gdf(boundary)
         area_km2 = projected.geometry.area.sum() / 1_000_000

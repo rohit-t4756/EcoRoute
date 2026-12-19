@@ -1,29 +1,24 @@
-"""Shared setup for the ML pipeline and ML service tests."""
-from __future__ import annotations
+import sys
+from pathlib import Path
 
 import pytest
 
+sys.path.insert(0, str(Path(__file__).parent))
+
+from ecoroute_energy.physics import Weather  # noqa: E402
+from ecoroute_energy.profiles import load_profile  # noqa: E402
+
 
 @pytest.fixture
-def redis_log(monkeypatch):
-    """A fakeredis client plus the server-side command log, in wire order.
+def petrol():
+    return load_profile("car_medium_petrol")
 
-    Wraps fakeredis' command dispatch (test-only; fakeredis is pinned in
-    requirements/dev.txt) so pipelined and MULTI/EXEC commands are visible.
-    """
-    import fakeredis
-    from fakeredis._socket._base import BaseFakeSocket
 
-    log: list[tuple[str, ...]] = []
-    original = BaseFakeSocket._process_command
+@pytest.fixture
+def bev():
+    return load_profile("car_medium_bev")
 
-    def recording(self, fields):
-        if fields:
-            log.append(tuple(f.decode("utf-8", "replace") if isinstance(f, bytes) else str(f)
-                             for f in fields[:2]))
-        return original(self, fields)
 
-    monkeypatch.setattr(BaseFakeSocket, "_process_command", recording)
-    server = fakeredis.FakeServer()
-    client = fakeredis.FakeRedis(server=server, decode_responses=True)
-    return client, log
+@pytest.fixture
+def mild():
+    return Weather(temp_c=21.0)
