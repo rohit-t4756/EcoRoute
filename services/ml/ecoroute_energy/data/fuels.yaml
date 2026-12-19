@@ -1,0 +1,45 @@
+# Raw, sourced fuel properties. Derived quantities (MJ/L, g CO2/MJ) are computed in fuels.py.
+# Accounting boundary: tank-to-wheel (tailpipe CO2 from combustion; no upstream emissions).
+sources:
+  afdc: "US DOE Alternative Fuels Data Center, Fuel Properties Comparison, https://afdc.energy.gov/fuels/properties (values cite Argonne GREET 2023 Input Fuel Specifications), read 2026-12-14"
+  epa_co2: "US EPA, Greenhouse Gas Emissions from a Typical Passenger Vehicle, https://www.epa.gov/greenvehicles/greenhouse-gas-emissions-typical-passenger-vehicle, read 2026-12-14"
+  chemistry: "stoichiometry of the idealized main component (CH4), standard atomic weights"
+fuels:
+  gasoline:
+    lhv_btu_per_gal: [112114, 116090]   # afdc: range covers E0, E10 and certification fuel
+    co2_g_per_gal: 8887                 # epa_co2
+    unit: L
+    co2_basis: "EPA g CO2/gal over the midpoint of the AFDC LHV range; the range's ends bound it"
+  diesel:
+    lhv_btu_per_gal: [128488, 128488]   # afdc (low-sulfur diesel)
+    co2_g_per_gal: 10180                # epa_co2
+    unit: L
+    co2_basis: "EPA g CO2/gal over the AFDC LHV"
+  cng:
+    lhv_btu_per_lb: [20160, 20160]      # afdc
+    co2_kg_per_kg_ideal_ch4: true       # chemistry; real CNG also holds ethane and inert gases
+    unit: kg
+    co2_basis: "APPROXIMATION: pure-methane carbon content over the AFDC CNG LHV"
+  lpg:
+    lhv_btu_per_gal: [84250, 84250]     # afdc (propane)
+    unit: L
+    co2_basis: null                     # no density or carbon content sourced yet: CO2 unavailable
+
+# Fuel used to convert *measured* fuel (VED: MAF-derived mass, or OBD Fuel Rate volume)
+# into energy. E10 is blended from EPA's sample gasoline test fuel and EPA's pure-ethanol
+# constants by mass-weighted mixing (the regulation's E10 blending equation is published
+# as an image in the eCFR text; the mixing rule here is the standard one: verify).
+measured_fuel:
+  sources:
+    cfr600_app2: "40 CFR Part 600 Appendix II (b)(2), sample test fuel: SG 0.745, CWF 0.868, NHV 18,478 Btu/lb (govinfo CFR-2025-title40-vol32-part600-appII)"
+    cfr600_113: "40 CFR 600.113-12 (f)(1): pure ethanol SG_e 0.7939, CMF_e 0.5214, NHC_e 11,530 Btu/lb (govinfo link service, read 2026-12-14)"
+    ved_paper: "Oh, LeBlanc, Peng, VED, IEEE T-ITS 2020 (arXiv:1905.02081), Algorithm 1: fuel = MAF x (1 + STFT/100 + LTFT/100) / AFR, AFR 14.08 for E10"
+  gasoline_sg: 0.745
+  gasoline_cwf: 0.868
+  gasoline_nhv_btu_per_lb: 18478
+  ethanol_sg: 0.7939
+  ethanol_cmf: 0.5214
+  ethanol_nhv_btu_per_lb: 11530
+  ethanol_volume_fraction: 0.10
+  afr_e10: 14.08
+  water_density_kg_per_l: 0.99904   # at 60 degF (15.56 degC), the specific-gravity reference

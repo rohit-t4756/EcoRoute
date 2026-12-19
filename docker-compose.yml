@@ -119,7 +119,7 @@ services:
       target: ingest
     environment:
       DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
-      INGEST_ADDRESS: ${INGEST_ADDRESS:-Shivaji Nagar, Pune, India}
+      INGEST_ADDRESS: ${INGEST_ADDRESS:-}
       INGEST_RADIUS_METERS: ${INGEST_RADIUS_METERS:-2000}
     depends_on:
       database: {condition: service_healthy}

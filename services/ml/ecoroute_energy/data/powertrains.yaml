@@ -1,0 +1,125 @@
+# Powertrain templates. Every number here is an ASSUMPTION (typical magnitude, not
+# sourced); the gasoline-family values are to be calibrated on VED (Phase 6).
+#   eta_drivetrain        wheel <- shaft efficiency
+#   eta_indicated         Willans marginal efficiency (fuel power -> shaft power)
+#   idle_fuel_kw_per_l    Willans intercept: fuel power at zero load, per litre displacement
+#   fuel_cut_min_ms       above this speed, fuel is cut while braking/coasting
+#   motor_eff, regen_eff  motor+inverter efficiency driving / generating
+#   regen_max_kw_per_t    regenerative power limit per tonne of vehicle mass
+#   regen_fraction        share of braking power sent to the motor (rest: friction brakes)
+#   batt_eff_25c          one-way battery efficiency at 25 degC
+#   batt_loss_cold_per_k  extra one-way loss fraction per kelvin below 25 degC
+#   charger_eff           grid -> battery
+#   ev_max_ms, ev_max_kw  (HEV/PHEV-CS) electric-only operation limits
+#   buffer_kwh            (HEV/PHEV-CS) usable charge-sustaining buffer
+#   warm_coolant_c, cold_fuel_factor   cold-start model (thermal.py)
+#   alternator_eff        (ICE) shaft -> electrical auxiliary power
+powertrains:
+  petrol:
+    kind: ice
+    alternator_eff: 0.65
+    fuel: gasoline
+    eta_drivetrain: 0.90
+    eta_indicated: 0.36
+    idle_fuel_kw_per_l: 3.5
+    fuel_cut_min_ms: 5.0
+    start_stop: false
+    cold_fuel_factor: 0.6
+    warm_coolant_c: 85
+  diesel:
+    kind: ice
+    alternator_eff: 0.65
+    fuel: diesel
+    eta_drivetrain: 0.90
+    eta_indicated: 0.42
+    idle_fuel_kw_per_l: 2.5
+    fuel_cut_min_ms: 5.0
+    start_stop: false
+    cold_fuel_factor: 0.5
+    warm_coolant_c: 85
+  cng:
+    kind: ice
+    alternator_eff: 0.65
+    fuel: cng
+    eta_drivetrain: 0.90
+    eta_indicated: 0.34
+    idle_fuel_kw_per_l: 3.5
+    fuel_cut_min_ms: 5.0
+    start_stop: false
+    cold_fuel_factor: 0.5
+    warm_coolant_c: 85
+  lpg:
+    kind: ice
+    alternator_eff: 0.65
+    fuel: lpg
+    eta_drivetrain: 0.90
+    eta_indicated: 0.35
+    idle_fuel_kw_per_l: 3.5
+    fuel_cut_min_ms: 5.0
+    start_stop: false
+    cold_fuel_factor: 0.6
+    warm_coolant_c: 85
+  hev:
+    kind: hev
+    fuel: gasoline
+    eta_drivetrain: 0.92
+    eta_indicated: 0.40
+    idle_fuel_kw_per_l: 3.0
+    motor_eff: 0.90
+    regen_eff: 0.88
+    regen_max_kw_per_t: 20
+    regen_fraction: 0.8
+    batt_eff_25c: 0.95
+    batt_loss_cold_per_k: 0.002
+    ev_max_ms: 12.0
+    ev_max_kw: 12.0
+    buffer_kwh: 0.5
+    cold_fuel_factor: 0.6
+    warm_coolant_c: 85
+  phev_cs:
+    kind: hev
+    fuel: gasoline
+    eta_drivetrain: 0.92
+    eta_indicated: 0.40
+    idle_fuel_kw_per_l: 3.0
+    motor_eff: 0.90
+    regen_eff: 0.88
+    regen_max_kw_per_t: 30
+    regen_fraction: 0.85
+    batt_eff_25c: 0.95
+    batt_loss_cold_per_k: 0.002
+    ev_max_ms: 14.0
+    ev_max_kw: 20.0
+    buffer_kwh: 1.0
+    cold_fuel_factor: 0.6
+    warm_coolant_c: 85
+  phev_cd:
+    kind: phev_cd
+    fuel: gasoline
+    eta_drivetrain: 0.92
+    eta_indicated: 0.40
+    idle_fuel_kw_per_l: 3.0
+    motor_eff: 0.90
+    regen_eff: 0.88
+    regen_max_kw_per_t: 30
+    regen_fraction: 0.85
+    batt_eff_25c: 0.95
+    batt_loss_cold_per_k: 0.002
+    motor_max_kw: 60
+    charger_eff: 0.90
+    heat_pump: false
+    cold_fuel_factor: 0.6
+    warm_coolant_c: 85
+  bev:
+    kind: bev
+    fuel: electricity
+    eta_drivetrain: 0.95
+    motor_eff: 0.90
+    regen_eff: 0.88
+    regen_max_kw_per_t: 40
+    regen_fraction: 0.9
+    batt_eff_25c: 0.95
+    batt_loss_cold_per_k: 0.002
+    charger_eff: 0.90
+    heat_pump: false
+    battery_heater_w: 1500        # below 0 degC

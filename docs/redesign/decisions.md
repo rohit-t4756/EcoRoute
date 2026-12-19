@@ -1,0 +1,38 @@
+# Redesign decisions (2026-12-13)
+
+## D1. Graph source: OSM extracts directly
+The graph builder reads any OpenStreetMap extract and adds a global DEM. PostGIS remains the owner's store; a PostGIS adapter may come later, after the infrastructure discussion.
+
+## D2. Real data: VED / eVED
+Real 1 Hz speed traces and measured fuel/energy from 383 light-duty vehicles (Apache-2.0). They drive the generator's inputs and serve as held-out "vs reality" validation. Classes not covered by VED are labelled `physics-only, unvalidated`.
+
+## D3. Keep RoutingKit
+The CCH library stays as a third-party submodule. All EcoRoute engine code is rewritten from scratch.
+
+## D4. Local-only backup
+Archive branch and tag `archive/pre-rewrite-2026-12-13`, plus a git bundle and a copy of the untracked files in `~/Projects/EcoRoute-backups/2026-12-13/`. Nothing is pushed.
+
+## D5. Energy model method
+1. A physics backbone with parameters per vehicle class.
+2. Synthetic inputs built from real speed traces, never idealized drive cycles.
+3. An ML residual (measured − physics) trained on real data only.
+4. Real measurements held out; "vs generator" and "vs reality" accuracy reported separately.
+5. Without real data, the ML is called a surrogate and used only if compute speed requires it; otherwise the generator is used directly.
+
+## D6. Router objective
+- Keep per-edge time and energy separate; derive CO2 from energy.
+- Weighted sum w = t + λ·CO2, with λ derived from the slider p and per-profile reference scales.
+- A constraint form ("at most x% slower").
+- A route spectrum from lowest-impact to fastest, using pre-customized CCH levels.
+- An uncertainty-aware "eco" label based on the uncertainty of the *difference* between routes.
+
+## D7. Global scope
+No city, country or locale ties in code, data or defaults. Country-specific factors (fleets, emission standards, grid factors) are deliberately ignored. Electricity uses one configurable grid factor.
+
+## Working rules
+- **Infrastructure belongs to the user** (databases, transport, services, scheduling, deployment, observability). Agents build modules only (libraries plus CLIs with file inputs and outputs). Every infrastructure or architecture step is discussed with the user before implementing; the user asked to be reminded of this.
+- **Owner files** (`app/main.py`, `app/models.py`, `database/`, `scripts/database/ingest_map.py`, `docker-compose.yml`): ask permission when a change is blocked by them. Adding API routes is allowed; removing or changing anything needs permission.
+- **The gRPC contract** isn't owner code and may be redesigned during the infrastructure discussion.
+- **No profile aliases** that hide information. The API may stay non-functional during module work.
+- **Every external data source** is recorded in `docs/data_sources.md`.
+- **Tests that download data** use seeded-random locales worldwide.

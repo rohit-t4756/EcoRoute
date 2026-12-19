@@ -1,0 +1,14 @@
+# Allowed class x powertrain combinations. Profile id = <class>_<powertrain>.
+light_duty: &ld [petrol, diesel, cng, lpg, hev, phev_cd, phev_cs, bev]
+combos:
+  car_small: *ld
+  car_medium: *ld
+  car_large: *ld
+  suv: *ld
+  light_truck: *ld
+  van_lcv: [petrol, diesel, cng, lpg, bev]
+  two_wheeler: [petrol, bev]
+  motorcycle: [petrol, bev]
+  city_bus: [diesel, cng, hev, bev]
+  rigid_truck: [diesel, cng, bev]
+  articulated_truck: [diesel, cng]

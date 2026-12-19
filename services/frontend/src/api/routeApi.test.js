@@ -2,13 +2,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildRouteRequest, parseRouteResponse, fetchRoutes, ROUTE_PATH } from './routeApi.js';
 
-const origin = { longitude: 73.844, latitude: 18.513 };
-const destination = { longitude: 73.868, latitude: 18.537 };
+// Arbitrary synthetic coordinates (no real place).
+const origin = { longitude: 10.25, latitude: 20.5 };
+const destination = { longitude: 10.75, latitude: 21.0 };
 const line = (n) => ({ type: 'LineString', coordinates: [[n, n], [n + 1, n + 1]] });
 
 test('buildRouteRequest maps pins and vehicle to the backend fields', () => {
   assert.deepEqual(buildRouteRequest(origin, destination, 'electric'), {
-    start_lon: 73.844, start_lat: 18.513, end_lon: 73.868, end_lat: 18.537,
+    start_lon: 10.25, start_lat: 20.5, end_lon: 10.75, end_lat: 21.0,
     vehicle_type: 'ev', optimise_for: 'balanced',
   });
 });

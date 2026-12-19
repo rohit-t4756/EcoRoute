@@ -23,8 +23,8 @@ export default function AnalyticsCard({ analytics }) {
           <p className="text-[11px] text-gray-400 mt-1">Fuel saved</p>
         </div>
         <div className="rounded-xl bg-white/5 py-3">
-          <p className="text-xl font-bold text-green-400">₹{analytics.money}</p>
-          <p className="text-[11px] text-gray-400 mt-1">Money saved</p>
+          <p className="text-xl font-bold text-green-400">{analytics.minutesAdded} min</p>
+          <p className="text-[11px] text-gray-400 mt-1">Time added</p>
         </div>
       </div>
     </div>
