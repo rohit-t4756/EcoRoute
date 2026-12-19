@@ -1,6 +1,6 @@
 # Rewrite progress (handoff state)
 
-Last updated: 2026-12-19 (after Phase 9). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
+Last updated: 2026-12-19 (after Phase 10 docs). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
 Phases are as in `plan.md`.
 
 | Phase | State | Commit |
@@ -15,11 +15,12 @@ Phases are as in `plan.md`.
 | 7 Energy daemon `run-once` (`ecoroute_energy.daemon`, cold-start table) | done | see git log |
 | 8 C++ engine (`services/engine`: turn-expanded CCH, spectrum, constraint mode, uncertainty, `ecoroute_route` CLI) | done | `e37d5f7` |
 | 9 Integration test (`tests/integration`: offline + `-m network`) | done | see git log |
-| 10 Docs, then the infrastructure discussion | **next** | |
+| 10a Module docs (`services/engine/docs/`, owner actions, CLAUDE.md, data sources, energy card) | done | see git log |
+| 10b Infrastructure discussion with the user | **next** | |
 
 ## Resume here
 
-Start Phase 10 (`plan.md`). First the module docs: `services/engine/docs/{architecture,data_contracts,cli}.md`, `services/ml/README.md`, model cards, the completed `docs/data_sources.md`, CLAUDE.md and a new owner-actions file (pending permissions; API impact: new profile ids, spectrum, `max_time_increase`). Then **stop for the infrastructure discussion**: the user asked to be consulted on every infrastructure step. Bring options and trade-offs for the eight topics in the plan, and let the user decide and implement.
+Phase 10's docs are written: `services/engine/docs/{architecture,data_contracts,cli}.md`, `docs/owner-actions/2026-12-19_owner-actions.md` (infrastructure agenda, API impact, open owner items), CLAUDE.md, data sources and the energy model card. **Next is the infrastructure discussion:** the user asked to be consulted on every infrastructure step. Bring options and trade-offs for the 8 topics (owner actions, section A) and let the user decide and implement. Ask before each task whether to use the PTDR agent workflow; commit through the `commit` skill.
 
 **Phase 9 outcome:**
 - **Offline test** (`tests/integration/test_pipeline.py`, 11 tests, ~2 s; skips if the engine binary isn't built):

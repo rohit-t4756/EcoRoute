@@ -277,3 +277,9 @@ Engine stress, transmission wear and engine temperature: no evidence they are pr
    - The generator's weather and profile ranges are design ranges, not distributions.
    - The compute budget is provisional; the schedule is infrastructure, to be set with the user.
    - Engine stress, transmission wear and engine temperature are not produced.
+
+## Serving notes (hand-written, 2026-12-19, after Phases 8–9)
+
+1. **Turn energy deltas are clipped at 0 in the energy snapshot (D9).** The models see only the turn *out of* an edge, so a raw delta holds the braking part and is often a net credit. Credits created negative-energy loops in the router. On the VED graph about 70 % of non-straight turn deltas became 0, so the served turn energy cost is understated. The fix (a "turn into the edge" feature) is pinned as MOD-1 in `docs/ideas_backlog.md`.
+2. **The engine uses σ_sys from this card** (finding 6) in every route range and in the eco label, and copies `validation_status` into every response. If the surrogate in use isn't the one these figures were measured on, run-once marks every status as not validated for it and the engine warns.
+3. **The Phase 9 integration tests don't evaluate these models.** They run the pipeline with test doubles (free-flow traffic with turn penalties; the direct physics generator) to check contracts and routing. An end-to-end run with the trained models is ENG-4.

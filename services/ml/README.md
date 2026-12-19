@@ -1,8 +1,10 @@
 # ecoroute_energy: vehicle energy models
 
-Phases 3–7 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator (3), real traces from VED (4), the traffic-state model (5), the energy models with their evaluation and decision gate (6), and the energy-daemon compute core `run-once` (7).
+Phases 3–7 of `docs/redesign/plan.md` (Phase 9 tests it in the full pipeline): vehicle profiles plus a physics generator (3), real traces from VED (4), the traffic-state model (5), the energy models with their evaluation and decision gate (6), and the energy-daemon compute core `run-once` (7).
 
 Install for development: `.venv/bin/python -m pip install -e services/ml`. Tests: `.venv/bin/python -m pytest services/ml/tests`.
+
+How this module hands over to the route engine (snapshot formats, CLIs, the whole pipeline): `services/engine/docs/` ([architecture](../engine/docs/architecture.md), [data contracts](../engine/docs/data_contracts.md), [CLI](../engine/docs/cli.md)). The pipeline is tested end to end in `tests/integration/`.
 
 ```python
 from ecoroute_energy.profiles import load_profile, profile_ids

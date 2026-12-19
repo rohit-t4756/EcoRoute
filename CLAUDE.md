@@ -6,9 +6,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 EcoRoute plans road routes **anywhere in the world**. Nothing may be tied to a city or country. For a trip and a vehicle profile it returns a spectrum of routes, from the lowest-emission option to the fastest one.
 
-**Rewrite in progress** on branch `rewrite/eco-energy-router`. The ML daemon and the C++ engine are being rebuilt from scratch. Follow `docs/redesign/plan.md` phase by phase; decisions and working rules are in `docs/redesign/decisions.md`. The old implementation is at tag `archive/pre-rewrite-2026-12-13`, with historical docs in `docs/archive/2026-12-13/`.
+**Rewrite** on branch `rewrite/eco-energy-router`: the ML daemon and the C++ engine were rebuilt from scratch as file-based modules (plan `docs/redesign/plan.md`, decisions `docs/redesign/decisions.md`, handoff state `docs/redesign/progress.md`). Phases 1–9 are done; the service layer around them waits for the infrastructure discussion with the user. The old implementation is at tag `archive/pre-rewrite-2026-12-13`, with historical docs in `docs/archive/2026-12-13/`.
 
-## Modules being rebuilt
+## Architecture
+
+Three modules hand over immutable, checksummed snapshot directories: graph snapshot (`ecoroute.graph/1`) → energy snapshot (`ecoroute.energy/1`, one per hour) → route engine. Read `services/engine/docs/` first: `architecture.md` (data flow, engine internals, what's outside the modules), `data_contracts.md` (formats, config, `--serve` protocol and response schema), `cli.md` (all three CLIs, end to end).
 
 - `services/engine/graph_builder` (Python `ecoroute_graph`): OSM extract + Copernicus DEM → immutable graph snapshot directory.
 - `services/ml` (Python `ecoroute_energy`): vehicle profiles, physics generator (geography, weather, thermodynamics), real traces (VED), traffic-state model, energy surrogate and residual, evaluation, and `run-once` → immutable energy snapshot directory.
@@ -24,7 +26,7 @@ Method rules:
 
 - Python: local venv at `.venv` (`.venv/bin/python -m pytest`). Module test paths are added to `pytest.ini` as modules land.
 - Integration (Phase 9): `tests/integration` runs graph builder → run-once → `ecoroute_route --serve` against a Python reference router; it needs the release engine binary (it skips otherwise). `-m network` adds the worldwide-locale variant (set `ECOROUTE_OVERPASS_URL` to the mail.ru instance if overpass-api.de fails).
-- C++: `cd services/engine && cmake --preset release && cmake --build --preset release && ctest --preset release`. The `debug` preset builds with AddressSanitizer + UBSan (run `build/debug/ecoroute_tests`). Usage and the `--serve` protocol: `services/engine/README.md`.
+- C++: `cd services/engine && cmake --preset release && cmake --build --preset release && ctest --preset release`. The `debug` preset builds with AddressSanitizer + UBSan (run `build/debug/ecoroute_tests`). Method: `services/engine/README.md`; protocol: `services/engine/docs/data_contracts.md`.
 - Frontend (`services/frontend`): `npm test`, `npm run lint`, `npm run build`. Node isn't installed on this machine.
 
 ## Rules
@@ -34,8 +36,10 @@ Method rules:
 - Record every external data source in `docs/data_sources.md`.
 - Record ideas, deferred work and open verifications in `docs/ideas_backlog.md` (one place, by area; don't start separate lists).
 - Tests that download data use seeded-random locales worldwide.
-- Commit locally per phase; never push.
+- Commit locally per phase; never push. Commit through the `commit` skill (`.claude/skills/commit`, Conventional Commits; confirm the message first).
+- Ask before every task whether to use the PTDR agent workflow (`.claude/skills/ptdr`: `tester` → parallel `coder` worktrees → `verifier`, agents in `.claude/agents/`).
+- `.gitignore` and `.claude/` are git-ignored (local only); don't add them back to the index.
 
 ## Known state
 
-`docker/Dockerfile` and `requirements/*.txt` still reference the deleted modules, so 2 tests in `tests/test_build_files.py` fail. That's intentional until the infrastructure discussion. The open owner items are in `docs/owner-actions/2026-12-13_owner-actions.md`.
+`docker/Dockerfile` and `requirements/*.txt` still reference the deleted modules, so 2 tests in `tests/test_build_files.py` fail. That's intentional until the infrastructure discussion. The open owner items are in `docs/owner-actions/` (latest: `2026-12-19_owner-actions.md`).
