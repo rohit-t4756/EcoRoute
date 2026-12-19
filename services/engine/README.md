@@ -2,6 +2,8 @@
 
 C++17 route engine on [RoutingKit](third_party/RoutingKit)'s customizable contraction hierarchies (CCH). It reads a graph snapshot (`ecoroute.graph/1`, from `graph_builder/`) and an energy snapshot (`ecoroute.energy/1`, from `services/ml` `run-once`). For a trip and a vehicle profile it returns a spectrum of routes, from the lowest-impact one to the fastest, with uncertainty ranges and an eco label. It doesn't depend on any location.
 
+Docs: [architecture](docs/architecture.md) (the three modules and how they hand over), [data contracts](docs/data_contracts.md) (snapshot formats, config, the `--serve` protocol and response schema), [CLI reference](docs/cli.md).
+
 This is a module: a library plus a CLI with file inputs. How a service runs it (process pool, transport, scheduling of prepare/activate) is infrastructure and is decided with the project owner (plan Phase 10).
 
 ## Build and test

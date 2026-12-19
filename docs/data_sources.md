@@ -45,7 +45,7 @@ Status values:
 | Fuel density and carbon fraction (for LPG CO2, and the plan's mass × carbon-fraction route) | Argonne GREET fuel specs or IPCC 2006 Guidelines Vol. 2 (Tables 1.2, 3.2.1) | LPG CO2 factor; cross-checks | greet.anl.gov and ipcc-nggip.iges.or.jp refused automated download (HTTP 403) | — | open: needs a manual download |
 | Fuel-consumption estimation from OBD signals: fuel = MAF × (1 + STFT/100 + LTFT/100) / AFR, AFR 14.08 for E10; MAF from absolute load when missing; battery power V × I (current > 0 = charging) | **VED paper** (arXiv:1905.02081), Algorithm 1 and Section II | Measured energy on VED traces (`ecoroute_energy.traces.ved`) | arXiv | arXiv licence | in use |
 | Test gasoline SG 0.745, carbon weight fraction 0.868, NHV 18,478 Btu/lb; pure ethanol SG 0.7939, carbon mass fraction 0.5214, NHC 11,530 Btu/lb | **40 CFR Part 600** Appendix II (b)(2) and § 600.113-12 (f)(1), via govinfo.gov | E10 density (0.749 kg/L) and heating value (41.3 MJ/kg) to convert measured fuel to energy; the E10 mass-weighted mixing rule is to be verified against the regulation's equation image | https://www.govinfo.gov (CFR 2025, title 40 vol. 32) | US public | in use |
-| Electricity CO2 intensity | **One configurable value** (no per-country data, by design) | BEV/PHEV CO2 accounting | Config | — | planned |
+| Electricity CO2 intensity | **One configurable value** (no per-country data, by design) | BEV/PHEV CO2 accounting: `run-once --grid-g-per-kwh` sets `co2_g_per_mj` of grid channels; without it those profiles' impact is energy (MJ) and the engine says so | Config (per snapshot) | — | in use (the value itself is the operator's choice; none is shipped) |
 
 ## Assumptions (no source)
 
@@ -63,6 +63,8 @@ Status values:
 | Component | Use | Licence |
 |---|---|---|
 | RoutingKit (`services/engine/third_party/RoutingKit`) | CCH ordering, customization, queries | BSD 2-Clause |
+| doctest 2.4.12 (`services/engine/third_party/doctest`) | C++ unit tests | MIT |
+| nlohmann/json 3.12.0 (`services/engine/third_party/nlohmann`) | JSON in the engine: manifests, config, the `--serve` protocol | MIT |
 | LightGBM (Python package, no bundled data) | Traffic-state model (Phase 5); energy surrogate and residual (Phase 6): mean and quantile gradient-boosted trees | MIT |
 
 ## Removed with the rewrite (2026-12-13)
