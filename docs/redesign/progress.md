@@ -1,6 +1,6 @@
 # Rewrite progress (handoff state)
 
-Last updated: 2026-12-17 (after Phase 8). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
+Last updated: 2026-12-19 (after Phase 9). Branch `rewrite/eco-energy-router` (pushed once to origin on the user's request, 2026-12-16; default rule: commit locally, don't push).
 Phases are as in `plan.md`.
 
 | Phase | State | Commit |
@@ -13,9 +13,23 @@ Phases are as in `plan.md`.
 | 5 Traffic-state model (`ecoroute_energy.traffic`, LightGBM mean + quantiles) | done | `00205cb` |
 | 6 Energy models (`ecoroute_energy.energy`: calibration, surrogate, residual, evaluation, gate) | done | `7a09e80` |
 | 7 Energy daemon `run-once` (`ecoroute_energy.daemon`, cold-start table) | done | see git log |
-| 8 C++ engine (`services/engine`: turn-expanded CCH, spectrum, const## Resume here
+| 8 C++ engine (`services/engine`: turn-expanded CCH, spectrum, constraint mode, uncertainty, `ecoroute_route` CLI) | done | `e37d5f7` |
+| 9 Integration test (`tests/integration`: offline + `-m network`) | done | see git log |
+| 10 Docs, then the infrastructure discussion | **next** | |
 
-Start Phase 9 (`plan.md`): an offline pytest integration test, fixture `.osm` → `ecoroute_graph build` → `ecoroute_energy run-once` (stubbed weather) → `ecoroute_route --serve`, plus a network-marked variant on seeded-random worldwide locales. The engine binary is `services/engine/build/release/ecoroute_route` (build: `cd services/engine && cmake --preset release && cmake --build --preset release`). The test should skip with a clear message if the binary isn't built. The `--serve` protocol and response fields are in `services/engine/README.md`.
+## Resume here
+
+Start Phase 10 (`plan.md`). First the module docs: `services/engine/docs/{architecture,data_contracts,cli}.md`, `services/ml/README.md`, model cards, the completed `docs/data_sources.md`, CLAUDE.md and a new owner-actions file (pending permissions; API impact: new profile ids, spectrum, `max_time_increase`). Then **stop for the infrastructure discussion**: the user asked to be consulted on every infrastructure step. Bring options and trade-offs for the eight topics in the plan, and let the user decide and implement.
+
+**Phase 9 outcome:**
+- **Offline test** (`tests/integration/test_pipeline.py`, 11 tests, ~2 s; skips if the engine binary isn't built):
+  - synthetic 7 × 7 street grid (`grid_net.py`: 30–100 km/h classes, a hill on the fast side, one-ways, signals, a turn restriction; anchored in the open sea at negative lat/lon) → `ecoroute_graph build` (CLI) → `run_once` twice (two hours, stubbed weather) → `ecoroute_route --serve`;
+  - 4 profiles (petrol, BEV, HEV, LPG) × 5 trips × 3 p, plus the constraint mode at x = 0, 0.05, 0.25, 10;
+  - all checked against an independent Python reference router on the same snapshots (`pipeline.py`): totals re-evaluated from the edge list, allowed turns only, order + Pareto, every route optimal for each p that produced it, extremes = brute force on time and on impact, constraint mode, eco labels and ranges against the uncertainty rule, `validation_status` and warnings, cold start (totals only), the validity window, prepare / activate / rollback of a second snapshot;
+  - spectra have 2–4 routes and eco labels both ways. Two deliberate mutations of the reference (ignore turn energy; allow driving backwards on a one-way) each fail 3–5 tests.
+- **Test doubles, not models:** `run_once` runs in process with `TurnAwareTraffic` (free flow + turn / signal penalties) and `PhysicsSurrogate` (the package's direct physics generator on that traffic), so no trained model is needed. That's why the run-once **CLI** isn't in the chain (its own Phase 7 test covers it). Because the doubles aren't the validated surrogate, every status reads `NOT VALIDATED FOR THIS SURROGATE VERSION …` and the engine warns, which the test asserts. Backlog ENG-4: an end-to-end run with the trained models.
+- **Network variant** (`test_pipeline_network.py`, `-m network`): the same checks on the graph builder's seeded-random worldwide boxes, with Copernicus DEM and live Open-Meteo weather. 3/3 locales passed on 2026-12-19 (one box near Tahiti with 300 edges; one sparse box in Kazakhstan with 21 edges). overpass-api.de returned 502 that day; set `ECOROUTE_OVERPASS_URL=https://maps.mail.ru/osm/tools/overpass/api/interpreter`.
+- **No engine or module code changed in Phase 9:** the engine agreed with the reference everywhere.
 
 **Phase 8 outcome:**
 - **Engine:** `services/engine` (C++17, RoutingKit CCH, vendored doctest + nlohmann/json). It has 22 doctest cases: CCH vs Dijkstra on random graphs, potential and Johnson vs Bellman-Ford, every returned route vs a brute-force optimum for its p, turn restrictions, same-edge targets on one-way roads, Pareto/Jaccard/spectrum, constraint mode, the uncertainty maths, cold start, warnings, prepare/activate/rollback and failure isolation, the LRU budget, config, and the CLI. The suites also run clean under ASan + UBSan (`debug` preset), which caught a negative-coordinate shift bug in the snap grid.
@@ -32,7 +46,14 @@ Start Phase 9 (`plan.md`): an offline pytest integration test, fixture `.osm` �
   - 0 clamped arcs for petrol, HEV and BEV.
 - **New backlog items:** ENG-1 (concurrency), ENG-2 (level memory at scale), ENG-3 (correlated edge errors in ranges).
 
-validation_status` are in `profiles`. Time has `time.sigma_sys_spatial` = 0.10.
+**Energy snapshot facts the engine relies on (from Phase 7):**
+- **Check before loading:** `graph.graph_version` and `graph.edge_order_sha256` (= sha256 of `edge_from.bin` ‖ `edge_to.bin`) must match the graph.
+- **Edge values assume leaving straight on.** Per-arc metric in the turn-expanded graph = head edge + `turn_*_delta` of the turn taken (graph turn-table order).
+- **Energy is in channels**, rows of `edge_energy_mj_*` of shape (channels × edges):
+  - CO2 = Σ over the profile's channels of MJ × `co2_g_per_mj`;
+  - `co2_g_per_mj` may be null: LPG, and grid electricity without `--grid-g-per-kwh`. The router then has no CO2 for that profile and must say so;
+  - grid channels can be negative (regeneration), which the planned potential reweighting handles.
+- **Uncertainty:** σ_e = (p90 − p10)/2.563 from the per-edge marginals. Per-profile `sigma_sys` and `validation_status` are in `profiles`. Time has `time.sigma_sys_spatial` = 0.10.
 - **Cold start:** the `cold_start` table (MJ fuel per trip by ambient temperature) is trip-level: add it to totals, never to weights.
 
 **Phase 7 outcome:**
@@ -49,7 +70,7 @@ validation_status` are in `profiles`. Time has `time.sigma_sys_spatial` = 0.10.
 - `data/traffic/` and `data/models/traffic/v2` hold the Phase 5 table and model.
 - `data/energy/` and `data/models/energy/{surrogate,residual,evaluation}/v1` hold the Phase 6 tables and models.
 
-**Tests:** `.venv/bin/python -m pytest -q` gives 223 passed and 2 failed (`-m network` adds the live Open-Meteo test). The 2 failures are the known `tests/test_build_files.py` Dockerfile tests, which wait for the infrastructure discussion.
+**Tests:** `.venv/bin/python -m pytest -q` gives 234 passed and 2 failed (`-m network` adds the live Open-Meteo test, the graph builder's locale tests and the Phase 9 network variant). The 2 failures are the known `tests/test_build_files.py` Dockerfile tests, which wait for the infrastructure discussion.
 
 ## Open items for the user
 

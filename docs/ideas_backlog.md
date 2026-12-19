@@ -33,6 +33,7 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
 | [ENG-1](#eng-1-concurrent-queries-in-one-process) | Concurrent queries in one engine process | Engine | open |
 | [ENG-2](#eng-2-customized-level-memory-at-scale) | Customized-level memory at scale (which profiles and levels to keep) | Engine | open |
 | [ENG-3](#eng-3-correlated-edge-errors-in-route-ranges) | Correlated edge errors in route ranges and the eco label | Engine + validation | verify |
+| [ENG-4](#eng-4-end-to-end-run-with-the-trained-models) | End-to-end run with the trained models through the run-once CLI | Engine + ML | open |
 | [INF-1…9](#infrastructure-ideas-the-users-domain) | Snapshot transport, scheduling, regional engines, live road events, caching, observability, deployment, PostGIS, routing service | Infrastructure | infra |
 
 ---
@@ -163,6 +164,11 @@ Nothing here is scheduled. An entry moves into `docs/redesign/plan.md` (or a lat
 - **Now:** route ranges and the eco-label σ treat edge errors as independent and add one systematic σ per profile.
 - **To verify:** on VED chains, compare the measured route-level error spread with the predicted ranges (coverage of p10–p90). If coverage is low on long routes, add a correlation length or a per-route-length σ term.
 - **Observed:** BEV ranges are wide (for example 0.76–2.93 kWh around 1.84 kWh for 8.7 km), driven by the per-edge p10/p90 of the grid channel.
+
+### ENG-4. End-to-end run with the trained models
+- **Now:** the Phase 9 integration test (`tests/integration`) runs `run_once` in process with test doubles (free-flow traffic with turn penalties; the direct physics generator as the surrogate). The checks are about the module contracts and the engine's optimality, not model quality. The run-once CLI with trained models is covered only by its Phase 7 test, on tiny models.
+- **Idea:** an opt-in test (skipped when `data/models/` is absent) that runs `ecoroute_energy run-once` with the real traffic model and surrogate on the VED graph, then the same reference checks in `tests/integration/pipeline.py`. It's ready to write; it needs the locally rebuilt models.
+- **Side note:** the `PhysicsSurrogate` double shows the direct generator works behind the surrogate interface. A real "direct" serving path in run-once (it raises `NotImplementedError` today) would be a modelling decision for the Phase 6 gate, not a test change.
 
 ## Product
 

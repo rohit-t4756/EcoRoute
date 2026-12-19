@@ -23,6 +23,7 @@ Method rules:
 ## Commands
 
 - Python: local venv at `.venv` (`.venv/bin/python -m pytest`). Module test paths are added to `pytest.ini` as modules land.
+- Integration (Phase 9): `tests/integration` runs graph builder → run-once → `ecoroute_route --serve` against a Python reference router; it needs the release engine binary (it skips otherwise). `-m network` adds the worldwide-locale variant (set `ECOROUTE_OVERPASS_URL` to the mail.ru instance if overpass-api.de fails).
 - C++: `cd services/engine && cmake --preset release && cmake --build --preset release && ctest --preset release`. The `debug` preset builds with AddressSanitizer + UBSan (run `build/debug/ecoroute_tests`). Usage and the `--serve` protocol: `services/engine/README.md`.
 - Frontend (`services/frontend`): `npm test`, `npm run lint`, `npm run build`. Node isn't installed on this machine.
 
