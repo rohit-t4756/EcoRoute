@@ -50,8 +50,10 @@ def hvac_power(p: Profile, temp_c: float, solar_w_m2: float, *, waste_heat: bool
 
 
 def battery_efficiency(p: Profile, temp_c: float) -> float:
-    """One-way battery efficiency; falls linearly below 25 degC (cells assumed at ambient)."""
-    return max(0.7, p.batt_eff_25c - p.batt_loss_cold_per_k * max(0.0, 25.0 - temp_c))
+    """One-way battery efficiency; falls linearly below 25 degC (cells assumed at ambient).
+    Scalar in, float out; array in, array out."""
+    eff = np.maximum(0.7, p.batt_eff_25c - p.batt_loss_cold_per_k * np.maximum(0.0, 25.0 - np.asarray(temp_c, float)))
+    return float(eff) if eff.ndim == 0 else eff
 
 
 def coolant_warmup(p: Profile, fuel_w: np.ndarray, shaft_w: np.ndarray, temp_c: float, engine_on: np.ndarray):

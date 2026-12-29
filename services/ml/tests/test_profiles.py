@@ -15,8 +15,13 @@ def test_ids_are_explicit_and_unique():
 def test_every_parameter_has_a_source(pid):
     p = load_profile(pid)
     assert set(p.params) == set(p.sources)
-    assert all(s == "assumption" or s.startswith("epa_testcar:") for s in p.sources.values())
-    assert p.validation_status == VALIDATION_STATUS
+    assert all(s == "assumption" or s.startswith(("epa_testcar:", "calibrated:")) for s in p.sources.values())
+    # only light-duty classes of powertrains that VED measures can be validated
+    measured = p.powertrain in ("petrol", "hev", "phev_cs", "phev_cd", "bev") and \
+        p.vehicle_class in ("car_small", "car_medium", "car_large", "suv", "light_truck")
+    if not measured:
+        assert p.validation_status == VALIDATION_STATUS
+        assert not any(s.startswith("calibrated:") for s in p.sources.values())
 
 
 def test_light_duty_body_parameters_come_from_epa():

@@ -1,8 +1,10 @@
 # ecoroute_energy: vehicle energy models
 
-Phases 3–5 of `docs/redesign/plan.md`: vehicle profiles plus a physics generator (3), real traces from VED (4) and the traffic-state model (5). Later phases add the surrogate/residual energy models (6) and `run-once` (7).
+Phases 3–7 of `docs/redesign/plan.md` (Phase 9 tests it in the full pipeline): vehicle profiles plus a physics generator (3), real traces from VED (4), the traffic-state model (5), the energy models with their evaluation and decision gate (6), and the energy-daemon compute core `run-once` (7).
 
 Install for development: `.venv/bin/python -m pip install -e services/ml`. Tests: `.venv/bin/python -m pytest services/ml/tests`.
+
+How this module hands over to the route engine (snapshot formats, CLIs, the whole pipeline): `services/engine/docs/` ([architecture](../engine/docs/architecture.md), [data contracts](../engine/docs/data_contracts.md), [CLI](../engine/docs/cli.md)). The pipeline is tested end to end in `tests/integration/`.
 
 ```python
 from ecoroute_energy.profiles import load_profile, profile_ids
@@ -23,7 +25,7 @@ A profile is a **class template × powertrain template** (`ecoroute_energy/data/
 - **`assumption`:** a typical magnitude chosen for EcoRoute, **not sourced.** This covers every powertrain efficiency, idle fuel, regeneration, HVAC and thermal parameter, and the whole van, two-wheeler, motorcycle, bus and truck classes. These are to be replaced by sourced or VED-calibrated values (Phase 6).
 - **`user override`:** values passed to `load_profile(id, overrides)`. They're range-checked.
 
-Every profile is `physics-only, unvalidated` until Phase 6 compares it against real measurements.
+`profile.validation_status` comes from the Phase 6 evaluation (`data/energy_validation.json`): light-duty petrol, HEV and PHEV profiles are validated against held-out VED vehicles; everything else stays `physics-only, unvalidated`. Parameters calibrated on VED carry the source `calibrated:<id>` (`load_profile(id, calibrated=False)` gives the templates).
 
 EPA conversion: m = equivalent test weight; Crr0 = A/(m g); Crr1 = B/(m g); CdA = 2C/ρ_ref. The coastdown A term includes non-driven driveline drag, so Crr is an *effective* value. ρ_ref assumes SAE standard conditions (20 °C, 98.21 kPa), which is still to be verified. The class boundaries (test weight in lb: cars ≤ 3,500 / ≤ 4,500 / above; trucks ≤ 5,500 = `suv`, above = `light_truck`) are EcoRoute's definitions. BEVs in this data have notably lower CdA and Crr than ICE cars of the same class, and PHEVs use the ICE body medians.
 
@@ -162,10 +164,104 @@ The median relative error rewards predicting the typical trip, not the expected 
 
 All three providers are compared.
 
+## Energy models (`ecoroute_energy.energy`, Phase 6)
+
+```
+H=services/ml/ecoroute_energy/data/ved_holdout.json
+python -m ecoroute_energy.energy reality --traversals data/ved/traversals --graph data/graphs/ved_extent \
+    --ved-raw data/ved/raw --out data/energy/reality.parquet                       # ~1.5 min
+python -m ecoroute_energy.energy calibrate --reality data/energy/reality.parquet  # -> data/calibration_ved.json
+python -m ecoroute_energy.energy generator --traversals data/ved/traversals --graph data/graphs/ved_extent \
+    --out data/energy/generator.parquet                                            # ~3 min, uses the calibration
+python -m ecoroute_energy.energy surrogate --generator data/energy/generator.parquet --out data/models/energy/surrogate/v1
+python -m ecoroute_energy.energy residual --reality data/energy/reality.parquet --out data/models/energy/residual/v1
+python -m ecoroute_energy.energy evaluate --reality data/energy/reality.parquet --generator data/energy/generator.parquet \
+    --surrogate data/models/energy/surrogate/v1 --residual data/models/energy/residual/v1 \
+    --traffic data/models/traffic/v2 --graph data/graphs/ved_extent --ved-raw data/ved/raw \
+    --out data/models/energy/evaluation/v1                                          # ~4 min
+```
+
+The order matters: the calibration is fitted on the reality table (whose physics columns use the uncalibrated templates), and the generator set is built with the calibrated profiles. The holdout manifest defaults to `data/ved_holdout.json`. Results and the gate are in [`model_cards/energy.md`](model_cards/energy.md).
+
+**Physics on real chains (`chains.py`).** The traversals of one matched chain form one continuous 1 Hz trace; the physics runs on it once (inertia, fuel cut and the hybrid's state carry over edge boundaries). The per-interval energy is accumulated and interpolated at each traversal's fractional entry and exit times, exactly as Phase 4 split the measured signals. Grade, altitude, bearing and surface come from the edge of the interval's later sample; grade is the edge's mean grade. Battery energy is the net terminal energy (what VED measures); charge-sustaining hybrids report 0 battery energy because their SOC change is already in the SOC-neutral fuel.
+
+**Tables (`dataset.py`).**
+- *Reality table:* every usable traversal (the Phase 5 filters) with measured fuel/battery energy, the physics energy of the vehicle's own profile on its own trace, the serving features and the split. A VED vehicle becomes the profile of its class (EPA class rules on test weight = VED weight + 300 lb) with its own mass and displacement (`vehicles.ved_profile`). A PHEV chain is charge-depleting if battery energy exceeds half the total.
+- *Generator set:* 35 % of the chains of every split × one profile per powertrain family (drawn from the family, parameters jittered) × sampled weather (temperature, pressure, humidity, wind, solar; precipitation and snowfall stay as recorded because they also shaped the traffic). Labels are physics energy only.
+
+**Calibration (`calibrate.py`).** Willans line: fuel = idle × displacement × engine-on time + shaft energy ÷ efficiency. Neither regressor depends on the two parameters, so the fit is linear and needs no re-simulation. It uses chain sums of warm traversals of training vehicles with fuel measured by OBD fuel rate or MAF, IRLS with Huber weights, and a vehicle-cluster bootstrap. The warm-up period is read from the data: the elapsed time at which the measured/physics ratio stops falling (240 s). Calibrated values apply to the light-duty petrol and HEV profiles only.
+
+**Models (`models.py`).**
+- *Surrogate* per family (ice, hev, phev_cd, bev) and energy carrier: LightGBM mean + p10/p50/p90 of MJ/km on serving features (`features.py`: the traffic features + air density, headwind along the edge, solar radiation) + profile parameters. Trained only on the generator set; early stopping on spatial blocks.
+- *Residual* per comparison group: expected measured ÷ calibrated physics, weighted by physics energy, on serving features; early stopping on held-back vehicles.
+
+**Direct generator (`direct.py`).** The physics serving path without a surrogate: from the traffic model's expected time, stops and idle, a cruise speed consistent with the time, and the expected energy of cruising plus fractional stop-and-go cycles plus idling, from one synthesized 1 Hz trace per edge.
+
+**Evaluation (`evaluate.py`).** "vs generator" (surrogate and direct generator against physics on real traces, generator holdout chains) and "vs reality" (all methods against measured energy, holdout splits, warm traversals) are separate reports. Methods: distance-only, average-speed (both fitted on training measurements), physics on the recorded trace (template and calibrated: *oracle*, a diagnostic of the vehicle model), physics + residual, direct generator (± residual), surrogate (± residual). Metrics: chain total bias and nMAE, traversal nMAE, per-vehicle bias and σ_sys, pairwise ranking accuracy and regret, p10–p90 coverage; vehicle-cluster bootstrap for the gate. The gate writes `validation.json` (per profile: status, σ_sys, serving path, residual), which is copied to `data/energy_validation.json`.
+
+## Energy snapshot: `run-once` (`ecoroute_energy.daemon`, Phase 7)
+
+```
+python -m ecoroute_energy run-once --graph data/graphs/ved_extent --out <new dir> [--at 2026-12-16T17:00Z] \
+    [--traffic data/models/traffic/v2] [--surrogate data/models/energy/surrogate/v1] [--profiles a,b] \
+    [--weather open-meteo|none] [--weather-json <file>] [--grid-g-per-kwh <g>] [--max-weather-points 400]
+```
+
+One cycle: graph snapshot + time → an **immutable energy snapshot directory**. Progress goes to stderr; stdout gets a one-line JSON summary. The model defaults are the current serving models (repo-relative `data/models/...`). Running it on a schedule, publishing snapshots, a metrics endpoint and container settings are infrastructure and are **not** part of this module.
+
+**Steps (`daemon/run.py`):**
+1. Read the graph snapshot. Each edge's midpoint gives its local hour of week (`timezonefinder`) and its weather cell.
+2. **Weather (`daemon/weather.py`):**
+   - **Grid:** cells of 0.1°, doubled until the occupied cells (those holding an edge midpoint) fit `--max-weather-points`.
+   - **Requests:** Open-Meteo, coordinates batched 100 per GET. 300 worked and 1,000 gave HTTP 414 (checked 2026-12-16). Times from about 85 days back to 15 days ahead use the forecast endpoint; older times use the archive endpoint. Values are those of the UTC hour containing `--at`.
+   - **Pressure:** reduced from mean sea level to the edge altitude.
+   - **Fallback:** if the provider fails in any way, every point gets **standard conditions** (ISA sea level, dry, calm; an assumption), flagged as a fallback with the reason in the manifest. `--weather none` forces it.
+   - **Other providers:** `--weather-json` takes the weather from a file instead.
+3. **Traffic** (the learned Phase 5 model) per edge: time mean/p10/p90 and the expected stop count (display only).
+4. **Energy** through the serving path chosen by the Phase 6 gate, the surrogate. run-once refuses any profile whose validation entry asks for another path or a residual.
+   - **Turns:** both models take the turn *out of* an edge as a feature. Edge values assume leaving straight on. Per turn (graph turn-table order), the **delta** is the in-edge value when leaving through that turn minus the straight-on value. A route's total is the sum of its edges plus the deltas of the turns it takes.
+   - **Channels:** energy rows are (profile, carrier):
+     - **`fuel`** is MJ LHV, tank-to-wheel, CO2 from the fuel factor (none for LPG). It's clipped at 0, and the clipped edges are counted.
+     - **`grid`** is MJ at the plug. Net battery-terminal energy is converted to cell energy with the one-way battery efficiency at the edge temperature, then divided by the charger efficiency, as `simulate()` does. Its CO2 comes from `--grid-g-per-kwh`, or none if not set. It can be negative.
+     - HEV and PHEV-CS have one fuel channel, PHEV-CD has fuel + grid, and BEV has grid.
+   - **Intervals:** p10/p90 are per-edge marginals. Where the separate mean model fell outside them, the interval is widened to contain the mean.
+5. **Cold start (`energy/coldstart.py`):** a per-profile trip-level table, in MJ fuel per trip at −30…40 °C. It's added to totals and never to weights.
+   - **Measured** for light-duty petrol (the VED ICE curve) and for light-duty HEV and PHEV-CS (the HEV curve).
+   - **Physics-scaled, unvalidated** for other combustion profiles: the petrol curve × the thermal-model excess ratio to `car_medium_petrol`.
+   - **0** for BEV.
+   - The calibration `data/cold_start_ved.json` comes from `python -m ecoroute_energy.energy coldstart --reality data/energy/reality.parquet`. It's the mean measured trip-start excess per ambient bin, made non-increasing in temperature by weighted isotonic regression: petrol 0.52 MJ at −14 °C down to 0.09 MJ at 24 °C, HEV 0.43 MJ down to a flat 0.19 MJ.
+
+**Snapshot format (`daemon/snapshot.py`, schema `ecoroute.energy/1`):** `manifest.json` plus little-endian float32 `.bin` arrays with no header, the same layout as the graph snapshot.
+
+| Array | Shape | Unit |
+|---|---|---|
+| `edge_time_s_{mean,p10,p90}` | edges | s |
+| `edge_stops_mean` | edges | count (display only) |
+| `edge_temp_c` | edges | °C, ambient the models used; selects the cold-start value at the origin |
+| `turn_time_delta_s` | turns | s |
+| `edge_energy_mj_{mean,p10,p90}` | channels × edges (C order) | MJ |
+| `turn_energy_delta_mj` | channels × turns | MJ, ≥ 0 (a turn is never a net energy credit; clipped, counted per channel as `turns_clipped_negative_delta`) |
+
+The manifest holds:
+- **graph:** version, edge-order sha256 (= sha256 of `edge_from.bin` ‖ `edge_to.bin`) and turn-order sha256;
+- **time:** the requested time and the validity window (the hour: the inputs are hourly);
+- **weather:** source, hour, fallback flag and reason, grid, value ranges, missing values;
+- **models:** traffic and surrogate versions with their validation status, the serving path, calibration and cold-start ids;
+- **validation:** whether `energy_validation.json` was measured with the surrogate in use. If not, every profile's status says so;
+- **channels:** unit, boundary, CO2 factor and basis, fuel sale unit and LHV, charger efficiency;
+- **profiles:** channels, `validation_status`, σ_sys and its source, charge-sustaining flag;
+- **time σ:** the spatial-transfer σ (0.10, from the Phase 5 spatial holdout);
+- **cold-start table, conventions, per-file sha256, and `energy_version`:** a hash of the content.
+
+**Measured on the VED graph** (62k edges, 160k turns, 58 profiles = 63 channels, live weather): 41 s on this machine (energy 37 s), 85 MB. That's roughly linear in edges: about 10 min and 1.4 GB for 1 M edges.
+
+**Known limits:**
+- **Turn energy is understated:** the models know only the turn *out of* an edge. A turn's delta holds the in-edge part (braking for the turn), while re-acceleration on the next edge is averaged over all arrivals. Raw deltas are therefore often a net *credit*; since Phase 8 they are clipped at 0 (D9), because credits are physically wrong and created negative-energy loops (u-turns at both ends of a short edge) that broke shortest paths. On the VED graph about 70 % of non-straight turn deltas were clipped (petrol 84.8k, HEV 112k, BEV 111k of ~120k), so most turns now carry **zero** energy cost. The fix, a "turn into the edge" feature, is pinned as MOD-1 in `docs/ideas_backlog.md`.
+- **Weather** is one hour, one value per cell, wind at 10 m. The Open-Meteo free API is used; production is non-commercial (D8).
+- **Time is vehicle-independent** (the traffic model), including for trucks and two-wheelers (MOD-9).
+
 ## Not done yet (deferred, on record)
 
-- **Model-year technology tiers and transmission models:** the plan lists them, but they aren't implemented.
-- **FASTSim cross-check of class defaults.**
-- **HEV coolant:** HEV cabin heating assumes a warm engine. There's no transient cabin warm-up.
-- **Willans intercept:** it doesn't rise with engine speed. The VED residual (Phase 6) is meant to absorb this.
-- **Heavy-vehicle and two-wheeler parameters** are assumptions, with no data source yet.
+Deferred work and ideas for this module are in [`docs/ideas_backlog.md`](../../docs/ideas_backlog.md):
+- models: MOD-1 to MOD-12 (turn-into-edge feature, serving bias, chain residual, grade profile, Willans intercept, warm-up ODE, HEV cabin, model-year tiers and transmissions, per-class travel time, holidays, live traffic, direct generator);
+- data: DAT-1 to DAT-6 (EV validation data, heavy-vehicle and two-wheeler parameters, FASTSim, LPG CO2, maxspeed defaults, ρ_ref).

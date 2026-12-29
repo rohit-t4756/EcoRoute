@@ -9,7 +9,7 @@ from .fuels import BOUNDARY_ELECTRICITY, BOUNDARY_FUEL, get_fuel
 from .physics import Trace, Weather, road_load
 from .powertrains import run_powertrain
 from .profiles import Profile, environment
-from .thermal import coolant_warmup, hvac_power
+from .thermal import battery_efficiency, coolant_warmup, hvac_power
 
 
 @dataclass
@@ -39,7 +39,10 @@ def simulate(p: Profile, trace: Trace, weather: Weather | None = None, *, cold_s
              grid_g_per_kwh: float | None = None, hvac: bool = True) -> SimResult:
     w = weather or Weather()
     iv = trace.intervals()
-    rl = road_load(p, iv, w, trace.surface)
+    surface = trace.surface
+    if not isinstance(surface, str):
+        surface = np.asarray(surface)[1:]  # an interval takes the surface of its later sample
+    rl = road_load(p, iv, w, surface)
     v = iv["v"]
 
     aux_e = float(p.base_aux_w)
@@ -86,7 +89,9 @@ def simulate(p: Profile, trace: Trace, weather: Weather | None = None, *, cold_s
         battery_kwh=battery_kwh, grid_kwh=grid_kwh, co2_g=co2, co2_note="; ".join(notes) or "ok",
         cold_start_mj=cold_j / 1e6, power_clipped_s=pt.clipped_s, regen_spilled_kj=pt.regen_spilled_j / 1e3,
         boundary={"fuel": BOUNDARY_FUEL, "electricity": BOUNDARY_ELECTRICITY, "grid_g_per_kwh": grid_g_per_kwh},
-        per_interval={"v": v, "p_wheel": rl["p_wheel"], "fuel_w": fuel_w, "cell_w": pt.cell_w},
+        per_interval={"v": v, "p_wheel": rl["p_wheel"], "fuel_w": fuel_w, "cell_w": pt.cell_w,
+                      "shaft_w": pt.shaft_w, "engine_on": pt.engine_on,
+                      "battery_eff": battery_efficiency(p, w.temp_c) if p.kind != "ice" else 1.0},
     )
 
 

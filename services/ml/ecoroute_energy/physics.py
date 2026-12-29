@@ -26,7 +26,7 @@ class Trace:
     grade: np.ndarray | float = 0.0          # rise/run
     bearing_deg: np.ndarray | float = 0.0    # direction of travel, clockwise from north
     altitude_m: np.ndarray | float = 0.0
-    surface: str = "unknown"                 # ecoroute.graph/1 surface class
+    surface: str | np.ndarray = "unknown"   # ecoroute.graph/1 surface class, or one per sample
 
     def intervals(self) -> dict:
         v = np.asarray(self.speed_ms, float)
@@ -55,11 +55,23 @@ class Weather:
     solar_w_m2: float = 0.0
 
 
-def crr_factor(surface: str, w: Weather) -> float:
+def surface_factor(surface) -> float | np.ndarray:
+    """Rolling-resistance multiplier of a surface class name, or of an array of names."""
+    table = environment()["road"]["surface_crr_factor"]
+    if isinstance(surface, str):
+        if surface not in table:
+            raise ValueError(f"unknown surface class {surface!r}")
+        return table[surface]
+    names, inv = np.unique(np.asarray(surface, dtype=str), return_inverse=True)
+    unknown = [n for n in names if n not in table]
+    if unknown:
+        raise ValueError(f"unknown surface class {unknown[0]!r}")
+    return np.array([table[n] for n in names], float)[inv.ravel()]
+
+
+def crr_factor(surface, w: Weather) -> float | np.ndarray:
     road = environment()["road"]
-    f = road["surface_crr_factor"].get(surface)
-    if f is None:
-        raise ValueError(f"unknown surface class {surface!r}")
+    f = surface_factor(surface)
     if w.precip_mm_h >= road["wet_precip_mm_h"]:
         f *= road["wet_crr_factor"]
     if w.snowfall_cm_h >= road["snow_cm_h"]:
@@ -72,7 +84,8 @@ def headwind(w: Weather, bearing_deg) -> np.ndarray:
     return w.wind_ms * np.cos(np.radians(w.wind_from_deg - np.asarray(bearing_deg, float)))
 
 
-def road_load(p: Profile, iv: dict, w: Weather, surface: str = "unknown") -> dict:
+def road_load(p: Profile, iv: dict, w: Weather, surface="unknown") -> dict:
+    """`surface`: one class name, or one per interval."""
     v, a, grade = iv["v"], iv["a"], iv["grade"]
     theta = np.arctan(grade)
     pressure = w.pressure_pa if w.pressure_pa is not None else pressure_from_altitude(iv["altitude"])
