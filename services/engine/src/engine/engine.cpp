@@ -143,7 +143,7 @@ json Engine::activate(const std::string& version) {
     previous_.reset();
   } else {
     auto it = std::find_if(prepared_.begin(), prepared_.end(), [&](auto& d) { return d->version() == version; });
-    if (it == prepared_.end()) throw RequestError("energy version " + version + " is not prepared");
+    if (it == prepared_.end()) throw RequestError("energy version " + version + " is not prepared", "unknown_version");
     ds = *it;
     prepared_.erase(it);
   }
@@ -154,7 +154,7 @@ json Engine::activate(const std::string& version) {
 }
 
 json Engine::rollback() {
-  if (!previous_) throw RequestError("no previous dataset to roll back to");
+  if (!previous_) throw RequestError("no previous dataset to roll back to", "unknown_version");
   std::swap(active_, previous_);
   log_("rolled back to " + active_->version());
   return {{"active", active_->version()}, {"previous", previous_ ? json(previous_->version()) : json(nullptr)}};
@@ -184,21 +184,24 @@ json Engine::health() const {
 }
 
 json Engine::route(const RouteRequest& req) {
-  if (!active_) throw RequestError("no active dataset: prepare and activate one first");
+  if (!active_) throw RequestError("no active dataset: prepare and activate one first", "no_active_dataset");
   const auto t0 = std::chrono::steady_clock::now();
   auto ds = active_;  // keeps the dataset alive for this request
   const Graph& g = ds->graph();
   GraphBundle& B = ds->bundle();
   const TurnGraph& tg = B.tg;
   const EnergySnapshot& es = ds->energy();
-  if (!es.profiles.count(req.profile)) throw RequestError("unknown profile '" + req.profile + "'");
+  if (!es.profiles.count(req.profile)) throw RequestError("unknown profile '" + req.profile + "'", "unknown_profile");
   const ProfileInfo& prof = es.profile(req.profile);
   auto m = ds->metric(req.profile);
 
   auto from = B.snap->nearest(req.from_lat, req.from_lon, cfg_.snap_max_m);
-  if (!from) throw RequestError("origin is more than " + std::to_string(int(cfg_.snap_max_m)) + " m from any road");
+  if (!from)
+    throw RequestError("origin is more than " + std::to_string(int(cfg_.snap_max_m)) + " m from any road", "origin_off_road");
   auto to = B.snap->nearest(req.to_lat, req.to_lon, cfg_.snap_max_m);
-  if (!to) throw RequestError("destination is more than " + std::to_string(int(cfg_.snap_max_m)) + " m from any road");
+  if (!to)
+    throw RequestError("destination is more than " + std::to_string(int(cfg_.snap_max_m)) + " m from any road",
+                       "destination_off_road");
   std::vector<Snap> fc{*from}, tc{*to};
   if (auto t = B.snap->twin(*from)) fc.push_back(*t);
   if (auto t = B.snap->twin(*to)) tc.push_back(*t);
@@ -279,7 +282,8 @@ json Engine::route(const RouteRequest& req) {
   const double p_sel = req.p.value_or(cfg_.default_p);
   for (double p : levels)
     if (auto ev = solve(p)) add(std::move(*ev), p);
-  if (routes.empty()) throw RequestError("no route between the snapped points (disconnected roads or turn restrictions)");
+  if (routes.empty())
+    throw RequestError("no route between the snapped points (disconnected roads or turn restrictions)", "no_route");
   std::optional<std::size_t> selected;
   if (auto ev = solve(p_sel)) selected = add(std::move(*ev), p_sel);
 
@@ -463,6 +467,10 @@ json Engine::route(const RouteRequest& req) {
           {"ms", r3(ms_since(t0))}};
 }
 
+json error_json(const char* kind, const std::string& code, const std::string& message) {
+  return {{"ok", false}, {"error", {{"kind", kind}, {"code", code}, {"message", message}}}};
+}
+
 json Engine::handle(const json& cmd) {
   json out;
   try {
@@ -483,13 +491,13 @@ json Engine::handle(const json& cmd) {
       throw RequestError("unknown cmd '" + c + "'");
     out = {{"ok", true}, {"result", res}};
   } catch (const RequestError& e) {
-    out = {{"ok", false}, {"error", {{"kind", "bad_request"}, {"message", e.what()}}}};
+    out = error_json("bad_request", e.code, e.what());
   } catch (const json::exception& e) {
-    out = {{"ok", false}, {"error", {{"kind", "bad_request"}, {"message", e.what()}}}};
+    out = error_json("bad_request", "invalid_request", e.what());
   } catch (const SnapshotError& e) {
-    out = {{"ok", false}, {"error", {{"kind", "snapshot"}, {"message", e.what()}}}};
+    out = error_json("snapshot", "snapshot_error", e.what());
   } catch (const std::exception& e) {
-    out = {{"ok", false}, {"error", {{"kind", "internal"}, {"message", e.what()}}}};
+    out = error_json("internal", "internal_error", e.what());
   }
   if (cmd.is_object() && cmd.contains("id")) out["id"] = cmd["id"];
   return out;

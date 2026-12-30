@@ -5,15 +5,22 @@
 #include <map>
 #include <optional>
 #include <stdexcept>
+#include <string>
+#include <utility>
 
 #include "engine/dataset.h"
 
 namespace ecoroute {
 
 // a client error (bad request, unknown version, no route); everything else is a server-side failure
+// `code` is a stable, machine-readable reason (docs/data_contracts.md); messages may change.
 struct RequestError : std::invalid_argument {
-  using std::invalid_argument::invalid_argument;
+  explicit RequestError(const std::string& message, std::string code = "invalid_request")
+      : std::invalid_argument(message), code(std::move(code)) {}
+  std::string code;
 };
+
+json error_json(const char* kind, const std::string& code, const std::string& message);
 
 struct RouteRequest {
   double from_lat = 0, from_lon = 0, to_lat = 0, to_lon = 0;

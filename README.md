@@ -32,7 +32,7 @@ Each step writes an immutable, checksummed directory that the next one reads. Th
 
 ## Getting started
 
-You need Python 3.11 or newer, CMake 3.20 or newer, and a C++17 compiler with OpenMP.
+You need Python 3.11 or newer, CMake 3.24 or newer, and a C++17 compiler with OpenMP.
 
 ```sh
 git clone --recurse-submodules https://github.com/rohit-t4756/EcoRoute.git
