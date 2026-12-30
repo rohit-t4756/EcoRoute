@@ -2,7 +2,7 @@ const urgencyLabel = (u) => (u < 33 ? 'Eco focused' : u < 67 ? 'Balanced' : 'Spe
 
 export default function ControlPanel({
   originRef, destinationRef, vehicle, onVehicleChange, urgency, onUrgencyChange,
-  onFindRoute, canFindRoute, loading,
+  onFindRoute, canFindRoute, loading, error,
 }) {
   return (
     <div className="absolute top-5 left-5 w-80 z-10 rounded-2xl bg-gray-900/85 backdrop-blur-md border border-white/10 shadow-2xl p-6">
@@ -75,6 +75,7 @@ export default function ControlPanel({
       >
         {loading ? 'Finding route...' : 'Find route'}
       </button>
+      {error && <p role="alert" className="mt-3 text-sm text-red-300">{error}</p>}
     </div>
   );
 }
