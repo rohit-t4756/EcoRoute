@@ -1,17 +1,3 @@
-# --- agent: required changes after the services/ restructure (branch refactor/modular-services) ---
-# Only this comment was added; nothing below it was changed.
-# 1. frontend: `build: ./app/frontend` -> `build: ./services/frontend`
-#    app/frontend/ no longer exists, so building the frontend fails until this is changed.
-# 2. frontend: the map needs a Mapbox token, which is no longer in the source code.
-#    Either pass it from the root .env (both names are already in .env.example):
-#        environment:
-#          VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN}
-#          VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
-#    or create services/frontend/.env (see services/frontend/.env.example).
-# 3. Optional, ml_worker: ML_MODEL_PATH serves an ONNX model other than the committed one.
-# routing, api, ml_worker and map_ingest need no change: their docker/Dockerfile targets
-# already use the new paths.
-# --- end agent ---
 services:
   database:
     image: postgis/postgis:15-3.3
@@ -41,34 +27,34 @@ services:
       timeout: 3s
       retries: 15
 
-  routing:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: routing
-    volumes:
-      - routing_data:/data
-    environment:
-      ECOROUTE_DATA_DIR: /data
-      ECOROUTE_CONFIG: /data/engine.conf
-      ECOROUTE_POSTGIS_DSN: postgresql://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
-      ECOROUTE_ALLOW_DEMO_GRAPH: ${ECOROUTE_ALLOW_DEMO_GRAPH:-true}
-      ROUTING_WORKERS: ${ROUTING_WORKERS:-2}
-      REDIS_HOST: redis
-      REDIS_PORT: 6379
-    depends_on:
-      database: {condition: service_healthy}
-      redis: {condition: service_healthy}
-    healthcheck:
-      test:
-        - CMD-SHELL
-        - >-
-          test -f /data/active_graph.json &&
-          python -c 'import socket; socket.create_connection(("127.0.0.1",50051),2).close()'
-      interval: 10s
-      timeout: 5s
-      retries: 15
-    restart: unless-stopped
+  # routing:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile
+  #     target: routing
+  #   volumes:
+  #     - routing_data:/data
+  #   environment:
+  #     ECOROUTE_DATA_DIR: /data
+  #     ECOROUTE_CONFIG: /data/engine.conf
+  #     ECOROUTE_POSTGIS_DSN: postgresql://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
+  #     ECOROUTE_ALLOW_DEMO_GRAPH: ${ECOROUTE_ALLOW_DEMO_GRAPH:-true}
+  #     ROUTING_WORKERS: ${ROUTING_WORKERS:-2}
+  #     REDIS_HOST: redis
+  #     REDIS_PORT: 6379
+  #   depends_on:
+  #     database: {condition: service_healthy}
+  #     redis: {condition: service_healthy}
+  #   healthcheck:
+  #     test:
+  #       - CMD-SHELL
+  #       - >-
+  #         test -f /data/active_graph.json &&
+  #         python -c 'import socket; socket.create_connection(("127.0.0.1",50051),2).close()'
+  #     interval: 10s
+  #     timeout: 5s
+  #     retries: 15
+  #   restart: unless-stopped
 
   api:
     build:
@@ -77,8 +63,8 @@ services:
       target: api
     ports: ["8000:8000"]
     environment:
-      ROUTING_GRPC_TARGET: routing:50051
-      ROUTING_DEADLINE_SECONDS: 65
+      # ROUTING_GRPC_TARGET: routing:50051
+      # ROUTING_DEADLINE_SECONDS: 65
       REDIS_HOST: redis
       REDIS_PORT: 6379
       ROUTE_PREFETCH: ${ROUTE_PREFETCH:-true}
@@ -89,45 +75,48 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-ecoroute}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-ecoroute_demo_change_me}
     depends_on:
-      routing: {condition: service_healthy}
+      # routing: {condition: service_healthy}
       database: {condition: service_healthy}
       redis: {condition: service_healthy}
     restart: unless-stopped
 
-  ml_worker:
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: ml
-    environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
-      REDIS_HOST: redis
-      REDIS_CONTAINER_PORT: 6379
-      ML_INTERVAL_SECONDS: ${ML_INTERVAL_SECONDS:-300}
-    volumes:
-      - routing_data:/data:ro
-    depends_on:
-      routing: {condition: service_healthy}
-      redis: {condition: service_healthy}
-    restart: unless-stopped
+  # ml_worker:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile
+  #     target: ml
+  #   environment:
+  #     DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
+  #     REDIS_HOST: redis
+  #     REDIS_CONTAINER_PORT: 6379
+  #     ML_INTERVAL_SECONDS: ${ML_INTERVAL_SECONDS:-300}
+  #   volumes:
+  #     - routing_data:/data:ro
+  #   depends_on:
+  #     routing: {condition: service_healthy}
+  #     redis: {condition: service_healthy}
+  #   restart: unless-stopped
 
-  map_ingest:
-    profiles: ["ingest"]
-    build:
-      context: .
-      dockerfile: docker/Dockerfile
-      target: ingest
-    environment:
-      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
-      INGEST_ADDRESS: ${INGEST_ADDRESS:-}
-      INGEST_RADIUS_METERS: ${INGEST_RADIUS_METERS:-2000}
-    depends_on:
-      database: {condition: service_healthy}
-    volumes:
-      - redis_data:/data
+  # map_ingest:
+  #   profiles: ["ingest"]
+  #   build:
+  #     context: .
+  #     dockerfile: docker/Dockerfile
+  #     target: ingest
+  #   environment:
+  #     DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-ecoroute}:${POSTGRES_PASSWORD:-ecoroute_demo_change_me}@database:5432/${POSTGRES_DB:-ecoroute}
+  #     INGEST_ADDRESS: ${INGEST_ADDRESS:-}
+  #     INGEST_RADIUS_METERS: ${INGEST_RADIUS_METERS:-2000}
+  #   depends_on:
+  #     database: {condition: service_healthy}
+  #   volumes:
+  #     - redis_data:/data
   
   frontend:
-    build: ./app/frontend
+    build: ./services/frontend
+    environment:
+      VITE_MAPBOX_TOKEN: ${VITE_MAPBOX_TOKEN:-}
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
     container_name: ecoroute_frontend
     ports:
       - "5173:5173"

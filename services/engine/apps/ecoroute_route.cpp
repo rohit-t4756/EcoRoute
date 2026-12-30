@@ -118,7 +118,7 @@ int main(int argc, char** argv) {
     try {
       cmd = json::parse(line);
     } catch (const json::exception& e) {
-      emit({{"ok", false}, {"error", {{"kind", "bad_request"}, {"message", std::string("invalid JSON: ") + e.what()}}}});
+      emit(error_json("bad_request", "invalid_request", std::string("invalid JSON: ") + e.what()));
       continue;
     }
     if (cmd.is_object() && cmd.value("cmd", "") == "quit") {

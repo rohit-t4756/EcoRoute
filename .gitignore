@@ -1,0 +1,14 @@
+.env
+.env.*
+!.env.example
+.venv/
+venv/
+__pycache__/
+*pyc
+*.egg-info/
+.vscode/
+cache/
+osm_cache/
+# Downloaded datasets (OSM extracts, DEM tiles, VED) and build output
+/data/
+build/

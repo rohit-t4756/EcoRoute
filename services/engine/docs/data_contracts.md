@@ -88,7 +88,19 @@ Every key is optional; unknown keys are rejected.
 
 - **Framing:** one JSON object per line on stdin; one response line per command on stdout, in order. Blank lines are skipped. Logs go to stderr. Commands are handled one at a time.
 - **Correlation:** an `id` field on a command is echoed in its response.
-- **Responses:** `{"ok": true, "result": …}` or `{"ok": false, "error": {"kind": "bad_request" | "snapshot" | "internal", "message": …}}`. Invalid JSON gets a `bad_request` response; the process keeps running.
+- **Responses:** `{"ok": true, "result": …}` or `{"ok": false, "error": {"kind": "bad_request" | "snapshot" | "internal", "code": …, "message": …}}`. Invalid JSON gets a `bad_request` response; the process keeps running.
+- **Error codes:** branch on `code`, which is stable; `message` is for people and may change.
+
+| `code` | `kind` | Meaning |
+|---|---|---|
+| `invalid_request` | `bad_request` | invalid JSON, unknown command, or a missing or out-of-range field |
+| `unknown_profile` | `bad_request` | the active energy snapshot doesn't have this vehicle profile |
+| `origin_off_road`, `destination_off_road` | `bad_request` | the point is more than `snap_max_m` from any road in the graph |
+| `no_route` | `bad_request` | both points are on roads, but nothing connects them |
+| `no_active_dataset` | `bad_request` | nothing is activated yet, so the process can't route |
+| `unknown_version` | `bad_request` | `activate` names a version that isn't loaded, or `rollback` has no previous one |
+| `snapshot_error` | `snapshot` | a snapshot is missing, corrupt or doesn't match its graph |
+| `internal_error` | `internal` | anything else |
 
 | `cmd` | Fields | `result` |
 |---|---|---|

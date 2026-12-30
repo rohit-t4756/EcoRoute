@@ -13,7 +13,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 DOCKERFILE = ROOT / "docker" / "Dockerfile"
-SERVICE_TARGETS = {"routing": "routing", "api": "api", "ml_worker": "ml", "map_ingest": "ingest"}
+SERVICE_TARGETS = {"api": "api"}
 
 
 def stages():

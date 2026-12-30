@@ -2,7 +2,4 @@
 # ML training and the test tools.  pip install -r requirements.txt
 # Each Docker image installs only its own file from requirements/.
 -r requirements/api.txt
--r requirements/ml-train.txt
--r requirements/routing.txt
--r requirements/ingest.txt
 -r requirements/dev.txt

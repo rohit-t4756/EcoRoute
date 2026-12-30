@@ -316,6 +316,40 @@ TEST_CASE("request errors") {
   CHECK(id["id"] == 17);
 }
 
+TEST_CASE("every error carries a stable code") {
+  fx::GridSpec gs{.rows = 3, .cols = 3};
+  fx::World w(gs);
+  const auto& gi = w.grid;
+  auto code = [](Engine& e, const json& cmd) {
+    json x = e.handle(cmd);
+    return x["ok"].get<bool>() ? std::string("ok") : x["error"].value("code", "missing");
+  };
+  const json good = route_cmd(gi.lat[0], gi.lon[0], gi.lat[8], gi.lon[8], "car_bev");
+  Engine idle(EngineConfig{}, quiet);
+  CHECK(code(idle, good) == "no_active_dataset");
+  CHECK(code(idle, {{"cmd", "rollback"}}) == "unknown_version");
+  CHECK(code(idle, {{"cmd", "prepare"}, {"graph", w.graph_dir}, {"energy", w.tmp.sub("missing")}}) == "snapshot_error");
+
+  Engine eng = ready_engine(w);
+  CHECK(code(eng, good) == "ok");
+  CHECK(code(eng, route_cmd(gi.lat[0], gi.lon[0], gi.lat[8], gi.lon[8], "nope")) == "unknown_profile");
+  CHECK(code(eng, route_cmd(gi.lat[0] + 1, gi.lon[0], gi.lat[8], gi.lon[8], "car_bev")) == "origin_off_road");
+  CHECK(code(eng, route_cmd(gi.lat[0], gi.lon[0], gi.lat[8] + 1, gi.lon[8], "car_bev")) == "destination_off_road");
+  CHECK(code(eng, {{"cmd", "activate"}, {"version", "nope"}}) == "unknown_version");
+  CHECK(code(eng, route_cmd(95, 0, gi.lat[8], gi.lon[8], "car_bev")) == "invalid_request");
+  CHECK(code(eng, route_cmd(gi.lat[0], gi.lon[0], gi.lat[8], gi.lon[8], "car_bev", {{"p", 2}})) == "invalid_request");
+  CHECK(code(eng, route_cmd(gi.lat[0], gi.lon[0], gi.lat[8], gi.lon[8], "car_bev", {{"p", "fast"}})) == "invalid_request");
+  CHECK(code(eng, {{"cmd", "fly"}}) == "invalid_request");
+  CHECK(code(eng, json::array()) == "invalid_request");
+
+  // every turn out of the origin's road is banned, in both directions
+  gs.banned = {{0, 1, 0}, {0, 1, 2}, {0, 1, 4}, {1, 0, 1}, {1, 0, 3}};
+  fx::World cut(gs);
+  Engine stuck = ready_engine(cut);
+  const auto& ci = cut.grid;
+  CHECK(code(stuck, route_cmd(ci.lat[0], (ci.lon[0] + ci.lon[1]) / 2, ci.lat[8], ci.lon[8], "car_bev")) == "no_route");
+}
+
 TEST_CASE("prepare / activate / rollback; failures leave the active dataset untouched") {
   fx::World w(fx::GridSpec{.rows = 4, .cols = 5, .seed = 31});
   fx::TempDir cache;
@@ -466,6 +500,7 @@ TEST_CASE("CLI: one-shot and --serve JSON lines") {
   CHECK(resp[0]["id"] == 1);
   CHECK(resp[0]["result"]["active"].is_null());
   CHECK_FALSE(resp[1]["ok"].get<bool>());
+  CHECK(resp[1]["error"]["code"] == "invalid_request");
   CHECK(resp[2]["id"] == 2);
   CHECK(resp[3]["result"]["active"] == "energy-a");
   CHECK(resp[4]["id"] == "r1");

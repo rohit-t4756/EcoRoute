@@ -14,7 +14,7 @@ cmake --preset release && cmake --build --preset release && ctest --preset relea
 cmake --preset debug && cmake --build --preset debug && build/debug/ecoroute_tests   # ASan + UBSan
 ```
 
-Requirements: CMake ≥ 3.20, a C++17 compiler, OpenMP (parallel customization). The vendored third-party code is described in `third_party/README.md`: doctest 2.4.12, nlohmann/json 3.12.0 and the RoutingKit submodule.
+Requirements: CMake ≥ 3.24, a C++17 compiler, OpenMP (parallel customization). The vendored third-party code is described in `third_party/README.md`: doctest 2.4.12, nlohmann/json 3.12.0 and the RoutingKit submodule.
 
 ## Layout
 
@@ -53,7 +53,7 @@ Serve mode is `ecoroute_route --serve [--graph G --energy E] [--config C] [--cac
 | `route` | `from` `[lat,lon]`, `to`, `profile`, optional `p`, `max_routes`, `max_time_increase`, `cold_start`, `now_utc` | the route response below |
 | `quit` | | `"bye"`, then exit |
 
-Responses are `{"ok": true, "result": ...}` or `{"ok": false, "error": {"kind": "bad_request" | "snapshot" | "internal", "message": ...}}`. A failed `prepare` never touches the active dataset. Datasets that share a graph version share the graph, the turn graph, the CCH and the snap index.
+Responses are `{"ok": true, "result": ...}` or `{"ok": false, "error": {"kind": "bad_request" | "snapshot" | "internal", "code": ..., "message": ...}}` (codes in [data contracts](docs/data_contracts.md#the---serve-protocol-json-lines)). A failed `prepare` never touches the active dataset. Datasets that share a graph version share the graph, the turn graph, the CCH and the snap index.
 
 A **route response** holds:
 - `routes`, ordered from lowest impact to fastest. Each route has `tags` (`lowest_impact`, `fastest`, `selected`, `constraint`), the `p` levels that produced it, `distance_m`, `time_s` / `impact` / per-channel `energy` as `{mean, lo, hi, sd}` (energy also in sale units: L, kg or kWh), `eco` (label, saving vs the fastest route and its lower bound), `geometry`, and `edges` (optional);

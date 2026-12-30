@@ -4,14 +4,12 @@ import 'mapbox-gl/dist/mapbox-gl.css';
 
 import { API_BASE_URL, INITIAL_VIEW, MAPBOX_TOKEN } from './config.js';
 import { fetchRoutes } from './api/routeApi.js';
-import { selectRoutes } from './routeSelection.js';
+import { compareRoutes, selectRoutes } from './routeSelection.js';
 import { useGeocoders } from './hooks/useGeocoders.js';
 import { useRouteLayers } from './hooks/useRouteLayers.js';
 import ControlPanel from './components/ControlPanel.jsx';
 import AnalyticsCard from './components/AnalyticsCard.jsx';
-
-// Placeholder until the backend returns per-route savings.
-const NO_ANALYTICS = { co2: 0, fuel: 0, minutesAdded: 0 };
+import Attribution from './components/Attribution.jsx';
 
 const inputKey = (origin, destination, vehicle) => JSON.stringify([origin, destination, vehicle]);
 
@@ -24,10 +22,11 @@ function App() {
   const [urgency, setUrgency] = useState(50);
   const [vehicle, setVehicle] = useState('petrol');
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState({ key: null, message: null });
 
   // Routes are kept with the inputs they were fetched for; changing a pin or
   // the vehicle hides them until "Find route" is pressed again.
-  const [result, setResult] = useState({ key: null, routes: [] });
+  const [result, setResult] = useState({ key: null, routes: [], profile: {} });
   const currentKey = inputKey(originCoords, destinationCoords, vehicle);
 
   // The slider picks from routes in memory (no API call).
@@ -42,16 +41,19 @@ function App() {
     { ref: originRef, placeholder: 'Search source...', onPick: setOriginCoords },
     { ref: destinationRef, placeholder: 'Search destination...', onPick: setDestinationCoords },
   ]);
-  useRouteLayers(map, fastest, selected);
+  useRouteLayers(map, fastest?.geometry, selected?.geometry);
+  const comparison = compareRoutes(selected, fastest, result.profile.impactKind);
 
   const handleFindRoute = async () => {
     if (!originCoords || !destinationCoords) return;
     setLoading(true);
+    setError({ key: null, message: null });
     try {
       const found = await fetchRoutes(originCoords, destinationCoords, vehicle, { baseUrl: API_BASE_URL });
-      setResult({ key: currentKey, routes: found });
+      setResult({ key: currentKey, ...found });
     } catch (err) {
       console.error('Route fetch failed', err);
+      setError({ key: currentKey, message: err.message });
     } finally {
       setLoading(false);
     }
@@ -85,9 +87,11 @@ function App() {
         onFindRoute={handleFindRoute}
         canFindRoute={Boolean(originCoords && destinationCoords)}
         loading={loading}
+        error={error.key === currentKey ? error.message : null}
       />
 
-      {originCoords && destinationCoords && <AnalyticsCard analytics={NO_ANALYTICS} />}
+      {comparison && <AnalyticsCard comparison={comparison} validated={result.profile.validated} />}
+      <Attribution />
     </div>
   );
 }
