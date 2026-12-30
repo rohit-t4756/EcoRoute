@@ -15,7 +15,6 @@ import pytest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@pytest.mark.xfail(strict=True, reason="docker-compose.yml frontend still builds ./app/frontend (agent note 1)")
 def test_compose_frontend_build_context_exists():
     compose = (ROOT / "docker-compose.yml").read_text()
     contexts = re.findall(r"^\s+build:\s*(\./\S+)\s*$", compose, re.M)
