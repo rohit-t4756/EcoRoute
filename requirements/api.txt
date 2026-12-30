@@ -4,3 +4,4 @@ grpcio>=1.60,<2
 protobuf>=5,<7
 redis>=5,<9
 asyncpg>=0.29,<1
+pydantic-settings>=2,<3
