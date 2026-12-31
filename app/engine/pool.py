@@ -82,6 +82,9 @@ class EnginePool:
         If anything goes wrong then we can't trust that worker anymore, so we kill it,
         replace it in the background and raise the error.
 
+        The whole request can take up to route_get_timeout_seconds, and that includes the
+        wait for a free worker. If the time runs out while waiting then no worker is killed.
+
         Args:
             command: The command for the engine. It needs to have an "id".
 
@@ -92,26 +95,29 @@ class EnginePool:
         Raises:
             RuntimeError: If the engine stopped or answered a different command.
             ConnectionError: If the engine stopped before we could send the command.
+            TimeoutError: If no worker gets free or the engine doesn't answer in time.
         """
-        worker = await self.free.get()
+        async with asyncio.timeout(self.settings.route_get_timeout_seconds):
+            worker = await self.free.get()
 
-        try:
-            answer = await worker.send(command)
-        except BaseException:
-            # Remove this worker from the list of workers and kill it
-            self.workers.remove(worker)
-            worker.kill()
+            try:
+                answer = await worker.send(command)
+            except BaseException:
+                logger.exception("Engine worker failed to send, replacing it")
+                # Remove this worker from the list of workers and kill it
+                self.workers.remove(worker)
+                worker.kill()
 
-            # Create a task that will spawn a new worker in the killed worker's place
-            task = asyncio.create_task(self.replace_worker())
-            self.tasks.add(task)
-            task.add_done_callback(self.tasks.discard)
+                # Create a task that will spawn a new worker in the killed worker's place
+                task = asyncio.create_task(self.replace_worker())
+                self.tasks.add(task)
+                task.add_done_callback(self.tasks.discard)
 
-            raise
-        else:
-            await self.free.put(worker)
-        
-        return answer
+                raise
+            else:
+                await self.free.put(worker)
+
+            return answer
     
     async def stop(self) -> None:
         """Stops all the workers.

@@ -10,7 +10,8 @@ class Settings(BaseSettings):
 
     Attributes:
         num_workers: How many engine workers the pool keeps running.
-        route_timeout_seconds: The longest time a route request is allowed to take.
+        route_get_timeout_seconds: The longest time a route request is allowed to take. It
+            includes the wait for a free worker.
         graph_dir: The folder of the map (graph snapshot) that the engine loads.
         energy_dir: The folder of the energy data (energy snapshot) that the engine loads.
         engine_path: The path of the compiled C++ engine.
@@ -21,13 +22,13 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # <variable> : <data type> = <default value>
-    num_workers:                        int             = Field(default=2, ge=1)
-    route_timeout_seconds:              float           = Field(default=30, gt=0.0)
-    graph_dir:                          DirectoryPath
-    energy_dir:                         DirectoryPath
-    engine_path:                        FilePath
-    cors_origins:                       str             = "http://localhost:5173"
-    max_worker_retry_delay_seconds:     float           = Field(default=30, gt=0.0)
+    num_workers:                            int             = Field(default=2, ge=1)
+    route_get_timeout_seconds:              float           = Field(default=30, gt=0.0)
+    graph_dir:                              DirectoryPath
+    energy_dir:                             DirectoryPath
+    engine_path:                            FilePath
+    cors_origins:                           str             = "http://localhost:5173"
+    max_worker_retry_delay_seconds:         float           = Field(default=30, gt=0.0)
 
 if __name__ == "__main__":
     print(Settings())
