@@ -3,9 +3,6 @@ import asyncio
 from app.core.config import Settings
 from pathlib import Path
 
-# Testing
-import time
-
 class EngineWorker:
     """Runs one C++ engine as a subprocess and talks to it using JSON, one line in and one line out.
 
@@ -104,38 +101,3 @@ class EngineWorker:
         """Stops the engine immediately, without letting it finish. Used when the worker is broken."""
         if self.process.returncode is None:    # None = still running
             self.process.kill()
-
-
-async def main():
-    """Loads two workers, sends a route to each and prints how long every step took."""
-    settings = Settings()
-    t1 = time.time()
-    w1 = EngineWorker(settings)
-    w2 = EngineWorker(settings)
-    t2 = time.time()
-    await w1.start()
-    await w2.start()
-    t3 = time.time()
-    try:
-        await asyncio.gather(w1.load(settings.graph_dir, settings.energy_dir), w2.load(settings.graph_dir, settings.energy_dir))
-        t4 = time.time()
-        out3 = await w1.send({"cmd": "route", "id": 3, "from": [42.248554, -83.7511117], "to": [42.28868515, -83.7102312], "profile": "car_medium_petrol"})
-        out32 = await w2.send({"cmd": "route", "id": 3, "from": [42.248554, -83.7511117], "to": [42.28868515, -83.7102312], "profile": "car_medium_petrol"})
-        t5 = time.time()
-        for a in out3['result']['routes']:
-            print(a["distance_m"], a["time_s"]["mean"])
-        
-        for a in out32['result']['routes']:
-            print(a["distance_m"], a["time_s"]["mean"])
-    finally:
-        await asyncio.gather(w1.stop(), w2.stop())
-        
-    t6 = time.time()
-    print(f"Class init: {t2 - t1}")
-    print(f"Worker start: {t3 - t2}")
-    print(f"Worker load: {t4 - t3}")
-    print(f"Worker send: {t5 - t4}")
-    print(f"Print and stop: {t6 - t5}")
-
-if __name__ == "__main__":
-    asyncio.run(main())
