@@ -1,3 +1,4 @@
 # Test tools only. Install everything with the root requirements.txt.
 pytest>=8.0.0
 fakeredis>=2.20,<3
+httpx2

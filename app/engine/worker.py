@@ -1,5 +1,6 @@
 import json
 import asyncio
+import itertools
 from app.core.config import Settings
 from pathlib import Path
 
@@ -11,6 +12,7 @@ class EngineWorker:
     Attributes:
         settings: The settings of the app.
         process: The running engine. It only exists after start().
+        ids: Counts up from 1, so that every command gets its own id.
     """
     def __init__(self, settings: Settings):
         """Stores the settings. It doesn't start the engine.
@@ -21,6 +23,7 @@ class EngineWorker:
             settings: The settings of the app.
         """
         self.settings = settings
+        self.ids = itertools.count(1)
     
     async def start(self) -> None:
         """Starts the engine. It can't find routes until load() is done.
@@ -45,8 +48,10 @@ class EngineWorker:
     async def send(self, command: dict) -> dict:
         """Sends one command to the engine and returns its answer.
 
+        Every command gets a new id here, so that we can check that the answer belongs to it.
+
         Args:
-            command: The command for the engine. It needs to have an "id".
+            command: The command for the engine. If it has an "id" then that gets replaced.
 
         Returns:
             The answer of the engine. Its "ok" is False if the engine refused the command.
@@ -55,6 +60,7 @@ class EngineWorker:
             RuntimeError: If the engine has stopped or if the answer is for a different command.
             ConnectionError: If the engine stopped before we could send the command.
         """
+        command = {**command, "id": next(self.ids)}
         self.process.stdin.write((json.dumps(command) + "\n").encode())
         await self.process.stdin.drain()
         line = await self.process.stdout.readline()
