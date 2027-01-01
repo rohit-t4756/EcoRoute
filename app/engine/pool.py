@@ -86,7 +86,7 @@ class EnginePool:
         wait for a free worker. If the time runs out while waiting then no worker is killed.
 
         Args:
-            command: The command for the engine. It needs to have an "id".
+            command: The command for the engine. The worker adds the "id" to it.
 
         Returns:
             The answer of the engine. If its "ok" is False then the engine refused the
