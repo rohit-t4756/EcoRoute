@@ -1,10 +1,11 @@
-from fastapi import FastAPI, Request, HTTPException, status
+from fastapi import FastAPI
 from contextlib import asynccontextmanager
 
 from app.core.config import Settings
 from app.engine.pool import EnginePool
 
 from app.api.schemas import RouteRequest
+from app.api.errors import STATUS_CODES, problem
 
 @asynccontextmanager
 async def lifespan(app):
@@ -34,18 +35,16 @@ def health():
     return {"status": "ok"}
 
 @app.post("/api/v1/route")
-async def get_route(body: RouteRequest, request: Request):
+async def get_route(body: RouteRequest):
     """Finds the routes between two points using a worker from the engine pool.
 
     Args:
         body: The start, the end and the vehicle profile. FastAPI has already checked it.
-        request: The HTTP request.
 
     Returns:
-        The raw answer of the engine.
-
-    Raises:
-        HTTPException: With status 500 if the pool couldn't get an answer from the engine.
+        The raw answer of the engine, or a Problem Details error. That is a 504 if it took
+        too long, a 503 if the engine failed, or the status from STATUS_CODES if the engine
+        refused the request.
     """
     command = {
         "cmd":      "route",
@@ -55,10 +54,13 @@ async def get_route(body: RouteRequest, request: Request):
     }
     try:
         response = await app.state.pool.send(command)
+    except TimeoutError:
+        return problem(504, "timeout", "Engine failed to respond in time.")
     except Exception:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail="An unexpected error occurred on the server. Engine pool failed to send."
-        )
+        return problem(503, "engine_unavailable", "Engine worker unable to complete request.")
     else:
+        if response['ok'] is False:
+            code = response['error']['code']
+            message = response['error']['message']
+            return problem(STATUS_CODES.get(code, 500), code=code, detail=message)
         return response
