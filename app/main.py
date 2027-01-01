@@ -6,6 +6,7 @@ from app.engine.pool import EnginePool
 
 from app.api.schemas import RouteRequest
 from app.api.errors import STATUS_CODES, problem
+from app.api.geojson import to_feature_collection
 
 @asynccontextmanager
 async def lifespan(app):
@@ -42,9 +43,9 @@ async def get_route(body: RouteRequest):
         body: The start, the end and the vehicle profile. FastAPI has already checked it.
 
     Returns:
-        The raw answer of the engine, or a Problem Details error. That is a 504 if it took
-        too long, a 503 if the engine failed, or the status from STATUS_CODES if the engine
-        refused the request.
+        The routes as a GeoJSON FeatureCollection, or a Problem Details error. That is a 504
+        if it took too long, a 503 if the engine failed, or the status from STATUS_CODES if
+        the engine refused the request.
     """
     command = {
         "cmd":      "route",
@@ -63,4 +64,4 @@ async def get_route(body: RouteRequest):
             code = response['error']['code']
             message = response['error']['message']
             return problem(STATUS_CODES.get(code, 500), code=code, detail=message)
-        return response
+        return to_feature_collection(response['result'])
