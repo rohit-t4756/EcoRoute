@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
 from contextlib import asynccontextmanager
 
 from app.core.config import Settings
@@ -7,6 +8,8 @@ from app.engine.pool import EnginePool
 from app.api.schemas import RouteRequest
 from app.api.errors import STATUS_CODES, problem
 from app.api.geojson import to_feature_collection
+
+settings = Settings()
 
 @asynccontextmanager
 async def lifespan(app):
@@ -18,7 +21,7 @@ async def lifespan(app):
     Args:
         app: The FastAPI app. The pool is stored in app.state.pool for the endpoints.
     """
-    pool = EnginePool(Settings())
+    pool = EnginePool(settings)
     
     try:
         await pool.start()
@@ -29,6 +32,12 @@ async def lifespan(app):
 
 
 app = FastAPI(title="EcoRoute API", lifespan=lifespan)
+app.add_middleware(
+    middleware_class=CORSMiddleware,
+    allow_origins=settings.cors_origins.split(","),
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"]
+)
 
 @app.get("/healthz")
 def health():
