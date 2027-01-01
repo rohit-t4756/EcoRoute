@@ -28,13 +28,18 @@ class EngineWorker:
     async def start(self) -> None:
         """Starts the engine. It can't find routes until load() is done.
 
+        If engine_config_path is set then the engine reads its settings from that file.
+
         Raises:
             OSError: If the engine can't be started, for example because the path is wrong.
         """
+        args = ["--quiet", "--serve"]
+        if self.settings.engine_config_path is not None:
+            args += ["--config", self.settings.engine_config_path]
+
         self.process = await asyncio.create_subprocess_exec(
             self.settings.engine_path,
-            "--quiet",
-            "--serve",
+            *args,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             limit=32 * 1000 * 1000      # longest line allowed: 32MB

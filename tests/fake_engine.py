@@ -30,6 +30,8 @@ for line in sys.stdin:
     command = json.loads(line)
     if command["cmd"] == "route":
         answer = answer_route(command)
+    elif command["cmd"] == "health":
+        answer = {"ok": True, "result": {"args": sys.argv[1:]}}
     else:
         answer = {"ok": True, "result": {"version": "test"}}
     print(json.dumps({"id": command["id"], **answer}), flush=True)
