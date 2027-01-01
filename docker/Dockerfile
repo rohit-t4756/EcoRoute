@@ -21,6 +21,6 @@ RUN apt-get update && apt-get install -y libgomp1 && rm -rf /var/lib/apt/lists/*
 COPY --from=engine-build /ecoroute/services/engine/build/release/ecoroute_route /usr/local/bin/
 COPY requirements/api.txt requirements/
 RUN pip install -r requirements/api.txt
-COPY app/__init__.py app/main.py app/models.py ./app/
+COPY app ./app/
 EXPOSE 8000
 CMD ["uvicorn","app.main:app","--host","0.0.0.0","--port","8000"]
