@@ -115,3 +115,12 @@ def test_overlapping_requests_get_their_own_answers():
         assert [a["result"]["routes"][0]["geometry"][0][0] for a in answers] == lats
 
     run_with_pool(check, num_workers=3)
+
+
+@pytest.mark.parametrize("config, expected", [(None, []), (HERE / "fake_engine.py", ["--config", str(HERE / "fake_engine.py")])])
+def test_engine_gets_its_config_file_only_if_it_is_set(config, expected):
+    async def check(pool):
+        answer = await pool.send({"cmd": "health"})
+        assert [a for a in answer["result"]["args"] if a not in ("--quiet", "--serve")] == expected
+
+    run_with_pool(check, num_workers=1, engine_config_path=config)
