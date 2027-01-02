@@ -1,0 +1,52 @@
+properties:
+  workloadProfileName: Consumption
+  configuration:
+    activeRevisionsMode: Multiple
+    ingress: 
+      external: true
+      targetPort: 8000
+      allowInsecure: false
+  template:
+    revisionSuffix: v-b749aa7
+    scale:
+      minReplicas: 0
+      maxReplicas: 1
+    volumes:
+      - name: maps
+        storageType: AzureFile
+        storageName: mapdata
+    containers:
+      - name: ecoroute-api
+        image: ghcr.io/rohit-t4756/ecoroute-api:b749aa7
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: GRAPH_DIR
+            value: /data/graph
+          - name: ENERGY_DIR
+            value: /data/energy
+          - name: NUM_WORKERS
+            value: "1"
+          - name: CORS_ORIGINS
+            value: http://localhost:5173
+        volumeMounts:
+          - volumeName: maps
+            mountPath: /data
+        probes:
+          - type: Startup             # Has it finished starting?
+            tcpSocket:
+              port: 8000
+            periodSeconds: 1          # Seconds per try
+            failureThreshold: 240     # How many tries?
+          - type: Readiness           # Is it ready to take visitors now?
+            tcpSocket:
+              port: 8000
+            periodSeconds: 5
+            failureThreshold: 3
+          - type: Liveness            # Is it stuck? And needs a restart?
+            httpGet:
+              path: /healthz
+              port: 8000
+            periodSeconds: 10
+            failureThreshold: 3
